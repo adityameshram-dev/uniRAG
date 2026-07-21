@@ -1,17 +1,23 @@
 from pathlib import Path
-import easyocr
 
-reader = easyocr.Reader(["en"], gpu=False)
+_reader = None
+
+def _get_reader():
+    global _reader
+    if _reader is None:
+        import easyocr
+
+        _reader = easyocr.Reader(["en"], gpu=False)
+    return _reader
 
 
 def extract_image(file_path: Path) -> str:
-    result = reader.readtext(
-        str(file_path),
-        detail=0
-    )
+    reader = _get_reader()
+    result = reader.readtext(str(file_path), detail=0)
 
     if not result:
         return ""
 
-    print("\n".join(result))
-    return "\n".join(result)
+    output = "\n".join(result)
+    print(output)
+    return output

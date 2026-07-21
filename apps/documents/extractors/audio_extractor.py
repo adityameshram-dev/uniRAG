@@ -1,16 +1,19 @@
 from pathlib import Path
 
-import whisper
+_model = None
 
-model = whisper.load_model("tiny")
+def _get_whisper_model():
+    global _model
+    if _model is None:
+        import whisper
+
+        _model = whisper.load_model("tiny")
+    return _model
 
 
 def extract_audio(file_path: Path) -> str:
-
-    result = model.transcribe(
-        str(file_path),
-        fp16=False,
-    )
-
-    print(result["text"].strip())
-    return result["text"].strip()
+    model = _get_whisper_model()
+    result = model.transcribe(str(file_path), fp16=False)
+    text = result["text"].strip()
+    print(text)
+    return text

@@ -1,3 +1,4 @@
+-- Active: 1784260187933@@127.0.0.1@3306@unirag_db
 -- Create Database
 CREATE DATABASE IF NOT EXISTS uniRAG_DB;
 
