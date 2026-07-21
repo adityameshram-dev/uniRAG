@@ -1,0 +1,510 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
+
+*,
+*::before,
+*::after {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    font-family: 'Poppins', sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    overflow: hidden;
+    background:
+        linear-gradient(135deg,
+            #dbeafe 0%,
+            #eff6ff 35%,
+            #ffffff 70%,
+            #bfdbfe 100%);
+    color: #1f2937;
+}
+
+.container {
+    position: relative;
+    width: 900px;
+    max-width: 100%;
+    min-height: 650px;
+    overflow: hidden;
+    border-radius: 30px;
+    background: #ffffff;
+    box-shadow:
+        0 25px 55px rgba(37, 99, 235, .18),
+        0 12px 30px rgba(0, 0, 0, .08);
+    animation: popup .7s ease;
+}
+
+@keyframes popup {
+    from {
+        opacity: 0;
+        transform: scale(.94);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.form-container {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 50%;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    transition: .6s ease-in-out;
+}
+
+.sign-in {
+    z-index: 2;
+}
+
+.sign-up {
+    opacity: 0;
+    z-index: 1;
+}
+
+.container.active .sign-up {
+    opacity: 1;
+    z-index: 5;
+    transform: translateX(100%);
+    animation: show .6s;
+}
+
+@keyframes show {
+
+    0%,
+    49.99% {
+        opacity: 0;
+        z-index: 1;
+    }
+
+    50%,
+    100% {
+        opacity: 1;
+        z-index: 5;
+    }
+}
+
+form {
+    width: 100%;
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    background: #ffffff;
+    padding: 40px 50px;
+}
+
+form h1 {
+    color: #2563eb;
+    font-size: 34px;
+    font-weight: 700;
+    margin-bottom: 8px;
+}
+
+form span {
+    color: #6b7280;
+    font-size: 13px;
+    margin-bottom: 16px;
+}
+
+.social {
+    display: flex;
+    gap: 12px;
+    margin: 16px 0;
+}
+
+.social a {
+    width: 42px;
+    height: 42px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border-radius: 50%;
+    border: 1px solid #dbeafe;
+    background: #ffffff;
+    transition: .1s ease;
+}
+
+.social a:hover {
+    transform: translateY(-4px);
+    background: white;
+    box-shadow:
+        0 10px 22px rgba(37, 99, 235, .28);
+}
+
+.social img {
+    display: block;
+}
+
+input {
+    width: 100%;
+    margin: 7px 0;
+    padding: 13px 18px;
+    border: none;
+    outline: none;
+    border-radius: 12px;
+    background: #f4f8ff;
+    font-size: 14px;
+    transition:
+        background .25s,
+        border .25s,
+        transform .25s,
+        box-shadow .25s;
+}
+
+input:hover {
+    background: #eef5ff;
+}
+
+input:focus {
+    background: #ffffff;
+    box-shadow:
+        0 0 0 2px rgba(37, 99, 235, .15),
+        0 8px 18px rgba(37, 99, 235, .12);
+}
+
+input::placeholder {
+    color: #94a3b8;
+}
+
+form a {
+    margin: 12px 0;
+    text-decoration: none;
+    color: #2563eb;
+    font-size: 14px;
+    transition: .25s;
+}
+
+form a:hover {
+    color: #2563eb;
+}
+
+button {
+    margin-top: 12px;
+    padding: 13px 55px;
+    border: none;
+    border-radius: 50px;
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: 600;
+    color: #ffffff;
+    background: #2563eb;
+    transition:
+        transform .25s,
+        background .25s,
+        box-shadow .25s;
+}
+
+button:hover {
+    background: #1d4ed8;
+    transform: translateY(-3px);
+    box-shadow:
+        0 12px 26px rgba(37, 99, 235, .30);
+}
+
+button:active {
+    transform: scale(.98);
+}
+
+button:disabled {
+    opacity: .75;
+    cursor: not-allowed;
+}
+
+.hidden {
+    background: transparent;
+    border: 2px solid #ffffff;
+}
+
+.hidden:hover {
+    background: #ffffff;
+    color: #2563eb;
+}
+
+.form-error {
+    min-height: 18px;
+    margin-top: 10px;
+    color: #dc2626;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.toggle-container {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 50%;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 130px 0 0 130px;
+    transition: .6s ease-in-out;
+    z-index: 1000;
+}
+
+.container.active .toggle-container {
+    transform: translateX(-100%);
+    border-radius: 0 130px 130px 0;
+}
+
+.toggle {
+    position: relative;
+    left: -100%;
+    width: 200%;
+    height: 100%;
+    background:
+        linear-gradient(135deg,
+            #2563eb,
+            #3b82f6,
+            #60a5fa);
+    color: #ffffff;
+    transition: .6s ease-in-out;
+}
+
+.container.active .toggle {
+    transform: translateX(50%);
+}
+
+.toggle-panel {
+    position: absolute;
+    width: 50%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 0 45px;
+}
+
+.toggle-panel h1 {
+    font-size: 34px;
+    margin-bottom: 15px;
+    font-weight: 700;
+}
+
+.toggle-panel p {
+    font-size: 15px;
+    line-height: 1.8;
+    margin-bottom: 28px;
+}
+
+.toggle-left {
+    transform: translateX(-200%);
+}
+
+.container.active .toggle-left {
+    transform: translateX(0);
+}
+
+.toggle-right {
+    right: 0;
+}
+
+.container.active .toggle-right {
+    transform: translateX(200%);
+}
+
+.toggle::before {
+    content: "";
+    position: absolute;
+    width: 260px;
+    height: 260px;
+    top: -70px;
+    right: 70px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .14);
+    animation: floatOne 8s ease-in-out infinite;
+}
+
+.toggle::after {
+    content: "";
+    position: absolute;
+    width: 180px;
+    height: 180px;
+    left: 120px;
+    bottom: -45px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .10);
+    animation: floatTwo 10s ease-in-out infinite;
+}
+
+@keyframes floatOne {
+
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+
+    50% {
+        transform: translateY(18px);
+    }
+}
+
+@keyframes floatTwo {
+
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+
+    50% {
+        transform: translateY(-18px);
+    }
+}
+
+.container::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: 30px;
+    border: 1px solid rgba(255, 255, 255, .45);
+}
+
+::-webkit-scrollbar {
+    width: 7px;
+}
+
+::-webkit-scrollbar-track {
+    background: #eef4ff;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #2563eb;
+    border-radius: 20px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #1d4ed8;
+}
+
+@media (max-width:900px) {
+    .container {
+        width: 95%;
+        min-height: 680px;
+    }
+
+    form {
+        padding: 35px 28px;
+    }
+
+    .toggle-panel h1 {
+        font-size: 28px;
+    }
+}
+
+@media (max-width:768px) {
+    .container {
+        min-height: 820px;
+    }
+
+    .sign-in,
+    .sign-up {
+        width: 100%;
+        height: 62%;
+    }
+
+    .container.active .sign-up {
+        transform: translateY(-38%);
+    }
+
+    .container.active .sign-in {
+        transform: translateY(100%);
+    }
+
+    .toggle-container {
+        top: 62%;
+        left: 0;
+        width: 100%;
+        height: 38%;
+        border-radius: 40px 40px 0 0;
+    }
+
+    .container.active .toggle-container {
+        transform: translateY(-163%);
+        border-radius: 0 0 40px 40px;
+    }
+
+    .toggle {
+        left: 0;
+        top: -100%;
+        width: 100%;
+        height: 200%;
+    }
+
+    .container.active .toggle {
+        transform: translateY(50%);
+    }
+
+    .toggle-panel {
+        width: 100%;
+        height: 50%;
+        padding: 0 28px;
+    }
+
+    .toggle-left {
+        top: 0;
+        transform: translateY(-200%);
+    }
+
+    .container.active .toggle-left {
+        transform: translateY(0);
+    }
+
+    .toggle-right {
+        right: auto;
+        bottom: 0;
+    }
+
+    .container.active .toggle-right {
+        transform: translateY(200%);
+    }
+}
+
+@media (max-width:480px) {
+    .container {
+        min-height: 840px;
+        border-radius: 20px;
+    }
+
+    form {
+        padding: 25px 20px;
+    }
+
+    form h1 {
+        font-size: 24px;
+    }
+
+    .toggle-panel h1 {
+        font-size: 22px;
+    }
+
+    .toggle-panel p {
+        font-size: 13px;
+        line-height: 1.6;
+    }
+
+    button {
+        width: 100%;
+        padding: 12px 20px;
+    }
+
+    .social a {
+        width: 38px;
+        height: 38px;
+    }
+}

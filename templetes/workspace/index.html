@@ -1,0 +1,243 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <title>UniRAG | Universal Retrieval-Augmented Generation System</title>
+    <link rel="stylesheet" href="{% static 'CSS/index.css' %}">
+
+</head>
+
+<body>
+
+    <!-- HEADER -->
+    <header class="topbar">
+        <div class="brand">
+            <span class="logo-mark"></span>
+
+            <div>
+                <h1 class="brand-name">
+                    UniRAG
+                </h1>
+
+                <p class="brand-sub">
+                    Universal Retrieval-Augmented Generation System
+                </p>
+            </div>
+        </div>
+
+        <div class="header-actions">
+            <div class="badge-offline" title="Offline AI Processing">
+                <span class="dot"></span>
+                Offline Mode
+            </div>
+
+            <a id="logoutBtn" class="avatar-btn" title="Logout" href="{% url 'logout' %}">
+                Logout
+            </a>
+        </div>
+    </header>
+
+    <!-- MAIN LAYOUT -->
+    <main class="layout">
+
+        <!-- LEFT PANEL -->
+        <aside class="panel panel-left">
+
+            <h2 class="panel-title">
+                <span class="icon-folder"></span>
+                Data Ingestion
+            </h2>
+
+            <p class="panel-sub">
+                Upload and index your knowledge sources.
+            </p>
+
+            <div class="upload-list">
+
+                <!-- PDF -->
+                <label class="upload-row" data-kind="pdf">
+                    <input type="file" accept=".pdf" hidden>
+
+                    <span class="upload-icon icon-pdf">
+                        PDF
+                    </span>
+
+                    <span class="upload-text">
+                        <span class="upload-title">
+                            Upload PDF
+                        </span>
+
+                        <span class="upload-hint">
+                            Click or Drag & Drop
+                        </span>
+                    </span>
+                </label>
+
+                <!-- DOCX -->
+                <label class="upload-row" data-kind="docx">
+                    <input type="file" accept=".doc,.docx" hidden>
+
+                    <span class="upload-icon icon-docx">
+                        DOC
+                    </span>
+
+                    <span class="upload-text">
+                        <span class="upload-title">
+                            Upload DOCX
+                        </span>
+
+                        <span class="upload-hint">
+                            Click or Drag & Drop
+                        </span>
+                    </span>
+                </label>
+
+                <!-- Images -->
+                <label class="upload-row" data-kind="image">
+                    <input type="file" accept=".png,.jpg,.jpeg,.webp" hidden>
+
+                    <span class="upload-icon icon-img">
+                        IMG
+                    </span>
+
+                    <span class="upload-text">
+                        <span class="upload-title">
+                            Upload Images
+                        </span>
+
+                        <span class="upload-hint">
+                            PNG • JPG • JPEG • WEBP
+                        </span>
+                    </span>
+                </label>
+
+                <!-- Audio -->
+                <label class="upload-row" data-kind="audio">
+                    <input type="file" accept=".wav,.mp3,.m4a, .webm" hidden>
+
+                    <span class="upload-icon icon-aud">
+                        AUD
+                    </span>
+
+                    <span class="upload-text">
+                        <span class="upload-title">
+                            Upload Audio
+                        </span>
+
+                        <span class="upload-hint">
+                            WAV • MP3 • M4A • WEBM
+                        </span>
+                    </span>
+                </label>
+
+            </div>
+
+            <div id="uploadFeed" class="upload-feed">
+                {% for item in uploaded_files %}
+                <div class="feed-item ok">{{ item.name }} uploaded</div>
+                {% endfor %}
+            </div>
+
+            <h3 class="panel-subtitle">
+                <span class="icon-bars"></span>
+                Index Statistics
+            </h3>
+
+            <ul class="status-list">
+                <li>
+                    <span>PDF files</span>
+                    <strong id="statPDF">{{ pdf_count }}</strong>
+                </li>
+
+                <li>
+                    <span>Documents</span>
+                    <strong id="statDocuments">{{ doc_count }}</strong>
+                </li>
+
+                <li>
+                    <span>Images</span>
+                    <strong id="statImages">{{ image_count }}</strong>
+                </li>
+
+                <li>
+                    <span>Audio Files</span>
+                    <strong id="statAudio">{{ audio_count }}</strong>
+                </li>
+            </ul>
+
+            <button id="refreshBtn" class="btn-refresh">
+                Refresh Index
+            </button>
+
+        </aside>
+
+        <!-- CENTER PANEL -->
+        <section class="panel panel-center">
+
+            <h2 class="panel-title">
+                <span class="icon-chat"></span>
+                Ask UniRAG
+            </h2>
+
+            <div id="chatLog" class="chat-log"></div>
+
+            <form id="chatForm" class="chat-input-row" autocomplete="off">
+                <div class="chat-input-box">
+                    <input id="chatInput" type="text" placeholder="Message UniRAG..." spellcheck="false"
+                        autocomplete="off">
+
+                    <button id="sendBtn" type="submit" class="btn-send" title="Send">
+                        <span>↑</span>
+                    </button>
+                </div>
+            </form>
+
+        </section>
+
+        <!-- RIGHT PANEL -->
+        <aside class="panel panel-right">
+
+            <h2 class="panel-title">
+                <span class="icon-search"></span>
+                Retrieved Results
+            </h2>
+
+            <div class="tabs">
+                <button class="tab active" data-tab="all">
+                    All
+                </button>
+
+                <button class="tab" data-tab="document">
+                    Documents
+                </button>
+
+                <button class="tab" data-tab="image">
+                    Images
+                </button>
+
+                <button class="tab" data-tab="audio">
+                    Audio
+                </button>
+            </div>
+
+            <div id="resultsBody" class="results-body">
+                <p class="results-empty">
+                    No search results available.
+                </p>
+            </div>
+
+        </aside>
+
+    </main>
+
+    <script src="{% static 'JS/index.js' %}"></script>
+
+</body>
+
+</html>
