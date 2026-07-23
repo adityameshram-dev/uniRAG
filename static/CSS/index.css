@@ -363,8 +363,8 @@ body {
     display: flex;
     flex-direction: column;
     min-height: 620px;
-    height: calc(100vh - 100px);
-    max-height: calc(100vh - 100px);
+    height: calc(100vh - 150px);
+    max-height: calc(100vh - 150px);
     padding: 0;
     overflow: hidden;
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(248, 250, 252, 0.98));
