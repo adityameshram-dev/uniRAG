@@ -133,11 +133,19 @@
                 </label>
 
             </div>
-
             <div id="uploadFeed" class="upload-feed">
+
                 {% for item in uploaded_files %}
-                <div class="feed-item ok">{{ item.name }} uploaded</div>
+                <div class="feed-item ok" data-type="{{ item.type }}">
+                    <span class="feed-text">
+                        {{ item.name }} uploaded
+                    </span>
+
+                    <img src="{% static 'images/cross.png' %}" class="feed-delete" alt="Delete" title="Remove">
+
+                </div>
                 {% endfor %}
+
             </div>
 
             <h3 class="panel-subtitle">

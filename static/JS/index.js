@@ -31,10 +31,19 @@ function updateStatistics() {
 function addFeedMessage(message, type = "") {
     const item =
         document.createElement("div");
-    item.className =
-        `feed-item ${type}`;
-    item.textContent =
-        message;
+    item.className = `feed-item ok`;
+    item.dataset.type = type;
+
+    item.innerHTML = `
+    <span class="feed-text">${message}</span>
+    <img src="/static/images/cross.png"
+         class="feed-delete"
+         alt="Delete"
+         title="Remove">
+`;
+
+    const deleteBtn = item.querySelector(".feed-delete");
+    attachDeleteEvent(deleteBtn);
     uploadFeed.prepend(item);
     while (uploadFeed.children.length > 8) {
         uploadFeed.removeChild(
@@ -42,6 +51,49 @@ function addFeedMessage(message, type = "") {
         );
     }
 }
+function attachDeleteEvent(deleteBtn) {
+
+    deleteBtn.addEventListener("click", function (e) {
+
+        e.stopPropagation();
+
+        const feedItem = this.closest(".feed-item");
+
+        if (!feedItem) return;
+
+        const type = feedItem.dataset.type;
+
+        switch (type) {
+
+            case "pdf":
+                if (state.stats.pdfs > 0) state.stats.pdfs--;
+                break;
+
+            case "docx":
+                if (state.stats.documents > 0) state.stats.documents--;
+                break;
+
+            case "image":
+                if (state.stats.images > 0) state.stats.images--;
+                break;
+
+            case "audio":
+                if (state.stats.audios > 0) state.stats.audios--;
+                break;
+        }
+
+        updateStatistics();
+
+        feedItem.remove();
+
+    });
+
+}
+
+document.querySelectorAll(".feed-delete").forEach(btn => {
+    attachDeleteEvent(btn);
+});
+
 async function processUpload(file, type) {
     const formData = new FormData();
     formData.append("file", file);
@@ -72,7 +124,7 @@ async function processUpload(file, type) {
                     break;
             }
             updateStatistics();
-            addFeedMessage(`${file.name} Uploaded Successfully`, "ok");
+            addFeedMessage(`${file.name} Uploaded Successfully`, type);
             console.log(data);
         } else {
             addFeedMessage(data.error, "error");
