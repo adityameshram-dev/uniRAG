@@ -49,33 +49,29 @@ body {
     top: 0;
     z-index: 30;
 }
-
 .brand {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
 }
 
-.logo-mark {
-    width: 31px;
-    height: 31px;
-    background: linear-gradient(135deg, var(--violet), #9b8cf0);
+.brand-logo {
+    width: 48px;
+    height: 48px;
+    object-fit: contain;
     border-radius: 10px;
-    position: relative;
     flex-shrink: 0;
-    transform: rotate(2deg);
-    box-shadow: 0 10px 24px rgba(109, 91, 208, 0.2);
+
+    transform: scale(2.2);
 }
 
-.logo-mark::before {
-    content: "";
-    position: absolute;
-    inset: 8px;
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.56);
+.brand-content {
+    display: flex;
+    flex-direction: column;
 }
 
 .brand-name {
+    margin: 0;
     font-weight: 700;
     font-size: 15px;
     letter-spacing: -0.02em;
@@ -83,9 +79,9 @@ body {
 }
 
 .brand-sub {
+    margin-top: 2px;
     font-size: 11px;
     color: var(--text-dim);
-    margin-top: 1px;
 }
 
 .header-actions {

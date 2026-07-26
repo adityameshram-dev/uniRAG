@@ -16,28 +16,35 @@
 <body>
 
     <!-- HEADER -->
-    <header class="topbar">
-        <div class="brand">
-            <span class="logo-mark"></span>
+<header class="topbar">
 
-            <div>
-                <h1 class="brand-name">
-                    UniRAG
-                </h1>
+   <div class="brand">
 
-                <p class="brand-sub">
-                    Universal Retrieval-Augmented Generation System
-                </p>
-            </div>
-        </div>
+    <img src="{% static 'Images/logo/logo2.png' %}"
+         alt="UniRAG Logo"
+         class="brand-logo">
 
-        <div class="header-actions">
+    <div class="brand-content">
+        <h1 class="brand-name">UniRAG</h1>
+        <p class="brand-sub">
+            Universal Retrieval-Augmented Generation System
+        </p>
+    </div>
 
-            <a id="logoutBtn" class="avatar-btn" title="Logout" href="{% url 'logout' %}">
-                Logout
-            </a>
-        </div>
-    </header>
+</div>
+
+    <div class="header-actions">
+
+        <a id="logoutBtn"
+           class="avatar-btn"
+           title="Logout"
+           href="{% url 'logout' %}">
+            Logout
+        </a>
+
+    </div>
+
+</header>
 
     <!-- MAIN LAYOUT -->
     <main class="layout">
