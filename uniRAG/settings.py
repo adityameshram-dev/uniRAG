@@ -80,7 +80,7 @@ DATABASES = {
         'ENGINE': 'django.db.backends.mysql',
         'NAME': 'uniRAG_DB',
         'USER': 'root',
-        'PASSWORD': 'Nobin#19sql',
+        'PASSWORD': 'root@2026',
         'HOST': 'localhost',
         'PORT': '3306',
     }
@@ -125,6 +125,8 @@ STATIC_URL = '/static/'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 LOGIN_URL = 'login'
+
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 STATICFILES_DIRS = [
     BASE_DIR / "static"
