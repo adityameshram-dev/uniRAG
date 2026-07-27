@@ -16,35 +16,30 @@
 <body>
 
     <!-- HEADER -->
-<header class="topbar">
+    <header class="topbar">
 
-   <div class="brand">
+        <div class="brand">
 
-    <img src="{% static 'Images/logo/logo2.png' %}"
-         alt="UniRAG Logo"
-         class="brand-logo">
+            <img src="{% static 'Images/logo/logo2.png' %}" alt="UniRAG Logo" class="brand-logo">
 
-    <div class="brand-content">
-        <h1 class="brand-name">UniRAG</h1>
-        <p class="brand-sub">
-            Universal Retrieval-Augmented Generation System
-        </p>
-    </div>
+            <div class="brand-content">
+                <h1 class="brand-name">UniRAG</h1>
+                <p class="brand-sub">
+                    Universal Retrieval-Augmented Generation System
+                </p>
+            </div>
 
-</div>
+        </div>
 
-    <div class="header-actions">
+        <div class="header-actions">
 
-        <a id="logoutBtn"
-           class="avatar-btn"
-           title="Logout"
-           href="{% url 'logout' %}">
-            Logout
-        </a>
+            <a id="logoutBtn" class="avatar-btn" title="Logout" href="{% url 'logout' %}">
+                Logout
+            </a>
 
-    </div>
+        </div>
 
-</header>
+    </header>
 
     <!-- MAIN LAYOUT -->
     <main class="layout">
@@ -148,7 +143,7 @@
                         {{ item.name }} uploaded
                     </span>
 
-<img src="{% static 'Images/cross.png' %}" class="feed-delete" alt="Delete" title="Remove">
+                    <img src="{% static 'Images/cross.png' %}" class="feed-delete" alt="Delete" title="Remove">
 
                 </div>
                 {% endfor %}
