@@ -160,7 +160,7 @@ class UploadService:
         pending_files = [rec for rec in uploaded_files if rec.get("status") == "uploaded"]
 
         if not pending_files:
-            return {"success": True, "no_pending": True, "results": []}
+            return {"success": True, "no_pending": True, "no_new_files": True, "results": []}
 
         results = []
         all_success = True

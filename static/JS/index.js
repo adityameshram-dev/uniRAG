@@ -205,11 +205,24 @@ async function processUpload(file, type) {
 
 // Done button - start extraction for pending (uploaded) files only
 doneBtn.addEventListener("click", async function () {
+    // Guard 1: Prevent multiple clicks while extraction is already running
     if (state.isExtracting) return;
 
+    // Guard 2: Also prevent clicks if button is already disabled
+    if (doneBtn.disabled) return;
+
+    // --- Immediate UI feedback on click ---
+    // Disable the button immediately to prevent duplicate clicks / double-clicks
+    doneBtn.disabled = true;
+    // Change button text to "Processing..." as soon as user clicks
+    doneBtnText.textContent = "Processing...";
+    // Show the spinner animation to indicate background work
+    doneSpinner.classList.remove("hidden");
+    // Set the extraction-in-progress flag to prevent concurrent requests
     state.isExtracting = true;
 
     try {
+        // Send the extraction request to the backend
         const response = await fetch("/workspace/done/", {
             method: "POST",
             headers: {
@@ -219,15 +232,23 @@ doneBtn.addEventListener("click", async function () {
 
         const data = await response.json();
 
-        // If no files are pending, do absolutely nothing - no UI changes, no messages
-        if (data.no_pending) {
+        // --- Case 1: No new (pending) files to extract ---
+        // When `no_new_files` is True, all files have already been extracted.
+        // We display an informational message and restore the button to normal "Done" state.
+        if (data.no_new_files) {
+            // Inform the user that there are no new files to extract
+            addFeedItem("No new files to extract.", "ok", "", "info");
+            // Restore button to normal "Done" state (enabled)
+            doneBtn.disabled = false;
+            doneBtnText.textContent = "Done";
+            doneSpinner.classList.add("hidden");
+            state.isExtracting = false;
             return;
         }
 
-        // Only now update UI - there are files to process
-        doneBtn.disabled = true;
-        doneBtnText.textContent = "Extracting...";
-        doneSpinner.classList.remove("hidden");
+        // --- Case 2: Extraction is running for pending files ---
+        // Now we know there are files being processed.
+        // Update the feed items to reflect "extracting" status
         updateAllFeedItemsStatus("extracting");
 
         if (data.success && data.results) {
@@ -265,6 +286,7 @@ doneBtn.addEventListener("click", async function () {
                 }
             }
 
+            // Build a summary message of the extraction results
             const completedCount = data.results.filter(r => r.status === "completed").length;
             const errorCount = data.results.filter(r => r.status === "error").length;
             let msg = `Extraction completed: ${completedCount} file(s) processed.`;
@@ -273,21 +295,31 @@ doneBtn.addEventListener("click", async function () {
             }
             addFeedItem(msg, "ok", "", "info");
 
-            doneBtnText.textContent = "Done ✓";
-        } else {
+            // Extraction completed successfully — restore button to "Done" state
+            doneBtn.disabled = false;
             doneBtnText.textContent = "Done";
+            doneSpinner.classList.add("hidden");
+            state.isExtracting = false;
+        } else {
+            // Extraction returned but had errors at the top level
+            doneBtn.disabled = false;
+            doneBtnText.textContent = "Done";
+            doneSpinner.classList.add("hidden");
+            state.isExtracting = false;
             if (data.error) {
                 addFeedItem(data.error, "error", "", "error");
             }
         }
     } catch (error) {
+        // --- Case 3: Network or unexpected error during extraction ---
         console.error("Done error:", error);
-        addFeedItem("Extraction failed", "error", "", "error");
-        doneBtnText.textContent = "Done";
-    } finally {
-        state.isExtracting = false;
+        // Show error message in the upload feed
+        addFeedItem("Extraction failed. Please try again.", "error", "", "error");
+        // Re-enable the button and restore text to "Done" so the user can retry
         doneBtn.disabled = false;
+        doneBtnText.textContent = "Done";
         doneSpinner.classList.add("hidden");
+        state.isExtracting = false;
     }
 });
 
