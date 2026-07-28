@@ -4,7 +4,6 @@ from pathlib import Path
 from typing import Any
 
 from apps.documents.extractor import extract
-from apps.RAG.pipeline import process_document
 
 from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
@@ -36,16 +35,6 @@ class UploadService:
     ) -> dict[str, Any]:
         normalized_type = cls.validate_upload(uploaded_file, file_type)
         destination, stored_name = cls.save_file(uploaded_file, request.user.id)
-        try:
-            extracted_text  = extract(destination)
-            process_document(
-            text=extracted_text,
-            file_path=destination,
-            file_type=normalized_type,
-            )
-        except Exception:
-            logger.exception("Document processing failed.")
-            raise
 
         record = cls.build_upload_record(
             original_name=uploaded_file.name,
@@ -113,6 +102,8 @@ class UploadService:
             "name": record["name"],
             "type": record["type"],
             "path": record["path"],
+            "stored_as": record["stored_as"],
+            "status": "uploaded",
         }
         uploaded_files = request.session.get("uploaded_files", [])
         uploaded_files.insert(0, session_record)
@@ -126,6 +117,95 @@ class UploadService:
             "filename": record["name"],
             "type": record["type"],
             "stored_as": record["stored_as"],
+        }
+
+    @classmethod
+    def remove_file(cls, request: HttpRequest, stored_name: str) -> dict[str, Any]:
+        """Delete an uploaded file from disk and from session."""
+        uploaded_files = request.session.get("uploaded_files", [])
+        record_to_remove = None
+        remaining_files = []
+
+        for rec in uploaded_files:
+            if rec.get("stored_as") == stored_name:
+                record_to_remove = rec
+            else:
+                remaining_files.append(rec)
+
+        if not record_to_remove:
+            return {"success": False, "error": "File not found in session."}
+
+        # Delete file from disk
+        file_path = Path(settings.MEDIA_ROOT) / record_to_remove["path"]
+        try:
+            if file_path.exists():
+                file_path.unlink()
+                logger.info("Deleted file %s", file_path)
+        except OSError:
+            logger.exception("Failed to delete file %s", file_path)
+            return {"success": False, "error": "Could not delete file from disk."}
+
+        # Update session
+        request.session["uploaded_files"] = remaining_files
+        request.session.modified = True
+
+        return {"success": True, "filename": record_to_remove["name"]}
+
+    @classmethod
+    def process_done(cls, request: HttpRequest) -> dict[str, Any]:
+        """Extract text from all pending (uploaded) files only."""
+        uploaded_files = request.session.get("uploaded_files", [])
+
+        # Filter only files with status "uploaded" (pending extraction)
+        pending_files = [rec for rec in uploaded_files if rec.get("status") == "uploaded"]
+
+        if not pending_files:
+            return {"success": True, "no_pending": True, "results": []}
+
+        results = []
+        all_success = True
+
+        for rec in pending_files:
+            file_path = Path(settings.MEDIA_ROOT) / rec["path"]
+            if not file_path.exists():
+                results.append({
+                    "filename": rec["name"],
+                    "status": "error",
+                    "error": "File not found on disk.",
+                })
+                all_success = False
+                continue
+
+            try:
+                rec["status"] = "extracting"
+                request.session.modified = True
+
+                extracted_text = extract(file_path)
+
+                rec["status"] = "completed"
+                rec["extracted"] = True
+                request.session.modified = True
+
+                results.append({
+                    "filename": rec["name"],
+                    "type": rec["type"],
+                    "status": "completed",
+                    "text_preview": extracted_text[:200] if extracted_text else "",
+                })
+            except Exception as exc:
+                logger.exception("Extraction failed for %s", file_path)
+                rec["status"] = "error"
+                request.session.modified = True
+                results.append({
+                    "filename": rec["name"],
+                    "status": "error",
+                    "error": str(exc),
+                })
+                all_success = False
+
+        return {
+            "success": all_success,
+            "results": results,
         }
 
     @staticmethod

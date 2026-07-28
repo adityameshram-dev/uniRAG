@@ -138,17 +138,22 @@
             <div id="uploadFeed" class="upload-feed">
 
                 {% for item in uploaded_files %}
-                <div class="feed-item ok" data-type="{{ item.type }}">
+                <div class="feed-item ok" data-type="{{ item.type }}" data-stored="{{ item.stored_as }}" data-status="{{ item.status|default:'uploaded' }}">
                     <span class="feed-text">
-                        {{ item.name }} uploaded
+                        {{ item.name }}
                     </span>
-
+                    <span class="feed-status">{{ item.status|default:'uploaded' }}</span>
                     <img src="{% static 'Images/cross.png' %}" class="feed-delete" alt="Delete" title="Remove">
 
                 </div>
                 {% endfor %}
 
             </div>
+
+            <button id="doneBtn" class="btn-done">
+                <span id="doneBtnText">Done</span>
+                <span id="doneSpinner" class="spinner hidden"></span>
+            </button>
 
             <h3 class="panel-subtitle">
                 <span class="icon-bars"></span>

@@ -4,6 +4,7 @@ const state = {
     currentTab: "all",
     results: null,
     isProcessing: false,
+    isExtracting: false,
     stats: {
         pdfs: Number(document.getElementById("statPDF").textContent),
         documents: Number(document.getElementById("statDocuments").textContent),
@@ -16,8 +17,12 @@ const chatLog = document.getElementById("chatLog");
 const resultsBody = document.getElementById("resultsBody");
 const refreshBtn = document.getElementById("refreshBtn");
 const logoutBtn = document.getElementById("logoutBtn");
+const doneBtn = document.getElementById("doneBtn");
+const doneBtnText = document.getElementById("doneBtnText");
+const doneSpinner = document.getElementById("doneSpinner");
 const uploadRows =
     document.querySelectorAll(".upload-row");
+
 function updateStatistics() {
     document.getElementById("statPDF").textContent =
         state.stats.pdfs;
@@ -28,14 +33,17 @@ function updateStatistics() {
     document.getElementById("statAudio").textContent =
         state.stats.audios;
 }
-function addFeedMessage(message, type = "") {
-    const item =
-        document.createElement("div");
+
+function addFeedItem(name, type, storedAs, status = "uploaded") {
+    const item = document.createElement("div");
     item.className = `feed-item ok`;
     item.dataset.type = type;
+    item.dataset.stored = storedAs;
+    item.dataset.status = status;
 
     item.innerHTML = `
-    <span class="feed-text">${message}</span>
+    <span class="feed-text">${name}</span>
+    <span class="feed-status">${status}</span>
     <img src="/static/images/cross.png"
          class="feed-delete"
          alt="Delete"
@@ -51,9 +59,35 @@ function addFeedMessage(message, type = "") {
         );
     }
 }
+
+function updateFeedItemStatus(storedAs, newStatus) {
+    const items = uploadFeed.querySelectorAll(".feed-item");
+    for (const item of items) {
+        if (item.dataset.stored === storedAs) {
+            item.dataset.status = newStatus;
+            const statusEl = item.querySelector(".feed-status");
+            if (statusEl) {
+                statusEl.textContent = newStatus;
+            }
+            break;
+        }
+    }
+}
+
+function updateAllFeedItemsStatus(newStatus) {
+    const items = uploadFeed.querySelectorAll(".feed-item");
+    for (const item of items) {
+        item.dataset.status = newStatus;
+        const statusEl = item.querySelector(".feed-status");
+        if (statusEl) {
+            statusEl.textContent = newStatus;
+        }
+    }
+}
+
 function attachDeleteEvent(deleteBtn) {
 
-    deleteBtn.addEventListener("click", function (e) {
+    deleteBtn.addEventListener("click", async function (e) {
 
         e.stopPropagation();
 
@@ -61,33 +95,68 @@ function attachDeleteEvent(deleteBtn) {
 
         if (!feedItem) return;
 
+        const storedName = feedItem.dataset.stored;
         const type = feedItem.dataset.type;
 
-        switch (type) {
-
-            case "pdf":
-                if (state.stats.pdfs > 0) state.stats.pdfs--;
-                break;
-
-            case "docx":
-                if (state.stats.documents > 0) state.stats.documents--;
-                break;
-
-            case "image":
-                if (state.stats.images > 0) state.stats.images--;
-                break;
-
-            case "audio":
-                if (state.stats.audios > 0) state.stats.audios--;
-                break;
+        if (!storedName) {
+            feedItem.remove();
+            decrementStat(type);
+            updateStatistics();
+            return;
         }
 
-        updateStatistics();
+        try {
+            const formData = new FormData();
+            formData.append("stored_name", storedName);
 
-        feedItem.remove();
+            const response = await fetch("/workspace/remove/", {
+                method: "POST",
+                body: formData,
+                headers: {
+                    "X-CSRFToken": csrftoken
+                }
+            });
+
+            const data = await response.json();
+
+            if (data.success) {
+                decrementStat(type);
+                updateStatistics();
+                feedItem.remove();
+            } else {
+                console.error("Delete failed:", data.error);
+                // Still remove from UI as fallback
+                decrementStat(type);
+                updateStatistics();
+                feedItem.remove();
+            }
+        } catch (error) {
+            console.error("Delete error:", error);
+            // Still remove from UI as fallback
+            decrementStat(type);
+            updateStatistics();
+            feedItem.remove();
+        }
 
     });
 
+}
+
+function decrementStat(type) {
+    switch (type) {
+        case "pdf":
+            if (state.stats.pdfs > 0) state.stats.pdfs--;
+            break;
+        case "docx":
+            if (state.stats.documents > 0) state.stats.documents--;
+            break;
+        case "image":
+            if (state.stats.images > 0) state.stats.images--;
+            break;
+        case "audio":
+            if (state.stats.audios > 0) state.stats.audios--;
+            break;
+    }
 }
 
 document.querySelectorAll(".feed-delete").forEach(btn => {
@@ -124,15 +193,104 @@ async function processUpload(file, type) {
                     break;
             }
             updateStatistics();
-            addFeedMessage(`${file.name} Uploaded Successfully`, type);
+            addFeedItem(file.name, type, data.stored_as, "uploaded");
             console.log(data);
         } else {
-            addFeedMessage(data.error, "error");
+            addFeedItem(data.error, "error", "", "error");
         }
     } catch (error) {
         console.log(error);
     }
 }
+
+// Done button - start extraction for pending (uploaded) files only
+doneBtn.addEventListener("click", async function () {
+    if (state.isExtracting) return;
+
+    state.isExtracting = true;
+
+    try {
+        const response = await fetch("/workspace/done/", {
+            method: "POST",
+            headers: {
+                "X-CSRFToken": csrftoken
+            }
+        });
+
+        const data = await response.json();
+
+        // If no files are pending, do absolutely nothing - no UI changes, no messages
+        if (data.no_pending) {
+            return;
+        }
+
+        // Only now update UI - there are files to process
+        doneBtn.disabled = true;
+        doneBtnText.textContent = "Extracting...";
+        doneSpinner.classList.remove("hidden");
+        updateAllFeedItemsStatus("extracting");
+
+        if (data.success && data.results) {
+            // Update feed items based on extraction results
+            for (const result of data.results) {
+                if (result.status === "completed") {
+                    const items = uploadFeed.querySelectorAll(".feed-item");
+                    for (const item of items) {
+                        const textEl = item.querySelector(".feed-text");
+                        if (textEl && textEl.textContent.trim() === result.filename) {
+                            item.dataset.status = "completed";
+                            const statusEl = item.querySelector(".feed-status");
+                            if (statusEl) {
+                                statusEl.textContent = "completed";
+                            }
+                            item.classList.add("extracted");
+                            break;
+                        }
+                    }
+                } else if (result.status === "error") {
+                    const items = uploadFeed.querySelectorAll(".feed-item");
+                    for (const item of items) {
+                        const textEl = item.querySelector(".feed-text");
+                        if (textEl && textEl.textContent.trim() === result.filename) {
+                            item.dataset.status = "error";
+                            const statusEl = item.querySelector(".feed-status");
+                            if (statusEl) {
+                                statusEl.textContent = "error";
+                            }
+                            item.classList.remove("ok");
+                            item.classList.add("error");
+                            break;
+                        }
+                    }
+                }
+            }
+
+            const completedCount = data.results.filter(r => r.status === "completed").length;
+            const errorCount = data.results.filter(r => r.status === "error").length;
+            let msg = `Extraction completed: ${completedCount} file(s) processed.`;
+            if (errorCount > 0) {
+                msg += ` ${errorCount} file(s) failed.`;
+            }
+            addFeedItem(msg, "ok", "", "info");
+
+            doneBtnText.textContent = "Done ✓";
+        } else {
+            doneBtnText.textContent = "Done";
+            if (data.error) {
+                addFeedItem(data.error, "error", "", "error");
+            }
+        }
+    } catch (error) {
+        console.error("Done error:", error);
+        addFeedItem("Extraction failed", "error", "", "error");
+        doneBtnText.textContent = "Done";
+    } finally {
+        state.isExtracting = false;
+        doneBtn.disabled = false;
+        doneSpinner.classList.add("hidden");
+    }
+});
+
 uploadRows.forEach(row => {
     const input =
         row.querySelector("input");
@@ -168,6 +326,7 @@ uploadRows.forEach(row => {
         );
     });
 });
+
 const chatForm = document.getElementById("chatForm");
 const chatInput = document.getElementById("chatInput");
 const sendBtn = document.querySelector(".btn-send");
@@ -400,3 +559,4 @@ chatForm.addEventListener("submit", function (e) {
     sendBtn.disabled = true;
     sendBtn.classList.remove("active");
 });
+
