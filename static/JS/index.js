@@ -246,10 +246,22 @@ doneBtn.addEventListener("click", async function () {
             return;
         }
 
-        // --- Case 2: Extraction is running for pending files ---
-        // Now we know there are files being processed.
-        // Update the feed items to reflect "extracting" status
-        updateAllFeedItemsStatus("extracting");
+        // Only now update UI - there are files to process
+        doneBtn.disabled = true;
+        doneBtnText.textContent = "Extracting...";
+        doneSpinner.classList.remove("hidden");
+
+        const items = uploadFeed.querySelectorAll(".feed-item");
+
+        for (const item of items) {
+
+            if (item.dataset.status === "uploaded") {
+
+                item.dataset.status = "extracting";
+
+            }
+
+        }
 
         if (data.success && data.results) {
             // Update feed items based on extraction results
@@ -259,11 +271,7 @@ doneBtn.addEventListener("click", async function () {
                     for (const item of items) {
                         const textEl = item.querySelector(".feed-text");
                         if (textEl && textEl.textContent.trim() === result.filename) {
-                            item.dataset.status = "completed";
-                            const statusEl = item.querySelector(".feed-status");
-                            if (statusEl) {
-                                statusEl.textContent = "completed";
-                            }
+
                             item.classList.add("extracted");
                             break;
                         }
@@ -273,11 +281,7 @@ doneBtn.addEventListener("click", async function () {
                     for (const item of items) {
                         const textEl = item.querySelector(".feed-text");
                         if (textEl && textEl.textContent.trim() === result.filename) {
-                            item.dataset.status = "error";
-                            const statusEl = item.querySelector(".feed-status");
-                            if (statusEl) {
-                                statusEl.textContent = "error";
-                            }
+
                             item.classList.remove("ok");
                             item.classList.add("error");
                             break;
@@ -286,14 +290,9 @@ doneBtn.addEventListener("click", async function () {
                 }
             }
 
-            // Build a summary message of the extraction results
-            const completedCount = data.results.filter(r => r.status === "completed").length;
-            const errorCount = data.results.filter(r => r.status === "error").length;
-            let msg = `Extraction completed: ${completedCount} file(s) processed.`;
-            if (errorCount > 0) {
-                msg += ` ${errorCount} file(s) failed.`;
-            }
-            addFeedItem(msg, "ok", "", "info");
+
+
+
 
             // Extraction completed successfully — restore button to "Done" state
             doneBtn.disabled = false;

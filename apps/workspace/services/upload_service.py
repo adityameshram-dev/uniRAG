@@ -36,6 +36,16 @@ class UploadService:
         normalized_type = cls.validate_upload(uploaded_file, file_type)
         destination, stored_name = cls.save_file(uploaded_file, request.user.id)
 
+        destination, stored_name = cls.save_file(uploaded_file, request.user.id)
+
+        uploaded_files = request.session.get("uploaded_files", [])
+
+        for rec in uploaded_files:
+            if (
+            rec["name"] == uploaded_file.name
+            and rec["type"] == normalized_type
+    ):
+              raise UploadValidationError("This file has already been uploaded.")
         record = cls.build_upload_record(
             original_name=uploaded_file.name,
             file_type=normalized_type,
@@ -157,8 +167,10 @@ class UploadService:
         uploaded_files = request.session.get("uploaded_files", [])
 
         # Filter only files with status "uploaded" (pending extraction)
-        pending_files = [rec for rec in uploaded_files if rec.get("status") == "uploaded"]
-
+        pending_files = [
+        rec for rec in uploaded_files
+        if not rec.get("extracted", False)
+]
         if not pending_files:
             return {"success": True, "no_pending": True, "no_new_files": True, "results": []}
 
@@ -177,12 +189,10 @@ class UploadService:
                 continue
 
             try:
-                rec["status"] = "extracting"
                 request.session.modified = True
 
                 extracted_text = extract(file_path)
 
-                rec["status"] = "completed"
                 rec["extracted"] = True
                 request.session.modified = True
 
@@ -194,7 +204,7 @@ class UploadService:
                 })
             except Exception as exc:
                 logger.exception("Extraction failed for %s", file_path)
-                rec["status"] = "error"
+                rec["extraction_error"] = True
                 request.session.modified = True
                 results.append({
                     "filename": rec["name"],
