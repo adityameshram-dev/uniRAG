@@ -135,7 +135,7 @@ body {
     .panel-right {
         display: flex;
         flex-direction: column;
-        overflow: hidden;
+        overflow: scroll;
         height: 100%;
         min-height: 0;
     }
@@ -956,4 +956,20 @@ body {
     font-weight: 700;
     color: #111827;
     margin: 8px 0 6px;
+}
+
+.panel-right {
+    position: relative;
+    overflow-y: auto;
+    height: 100%;
+    min-height: 0;
+}
+
+.panel-right::-webkit-scrollbar {
+    width: 6px;
+}
+
+.panel-right::-webkit-scrollbar-thumb {
+    background: #d9deea;
+    border-radius: 4px;
 }
