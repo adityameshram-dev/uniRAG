@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 from apps.documents.extractor import extract
+from apps.RAG.pipeline import process_document
 
 from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
@@ -34,7 +35,6 @@ class UploadService:
         file_type: str | None,
     ) -> dict[str, Any]:
         normalized_type = cls.validate_upload(uploaded_file, file_type)
-        destination, stored_name = cls.save_file(uploaded_file, request.user.id)
 
         destination, stored_name = cls.save_file(uploaded_file, request.user.id)
 
@@ -192,6 +192,8 @@ class UploadService:
                 request.session.modified = True
 
                 extracted_text = extract(file_path)
+
+                process_document(extracted_text,file_path,file_type)
 
                 rec["extracted"] = True
                 request.session.modified = True
