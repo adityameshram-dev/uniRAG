@@ -10,12 +10,30 @@ const signupError = document.getElementById("signupError");
 const loginSubmit = document.getElementById("loginSubmit");
 const signupSubmit = document.getElementById("signupSubmit");
 
+let isAnimating = false;
+
+function togglePanel(openSignup) {
+    if (isAnimating) return;
+
+    isAnimating = true;
+
+    if (openSignup) {
+        container.classList.add("active");
+    } else {
+        container.classList.remove("active");
+    }
+
+    setTimeout(() => {
+        isAnimating = false;
+    }, 650);   // 650 = CSS transition (.6s) se thoda zyada
+}
+
 registerBtn.addEventListener("click", () => {
-    container.classList.add("active");
+    togglePanel(true);
 });
 
 loginBtn.addEventListener("click", () => {
-    container.classList.remove("active");
+    togglePanel(false);
 });
 
 function showError(element, message) {
@@ -67,8 +85,7 @@ loginForm.addEventListener("submit", function (event) {
     setLoading(loginSubmit, "Signing In...");
 
     setTimeout(() => {
-        resetButton(loginSubmit);
-        loginForm.submit();
+        loginForm.submit(); 
     }, 700);
 });
 

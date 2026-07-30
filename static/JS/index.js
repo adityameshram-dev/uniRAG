@@ -35,6 +35,16 @@ function updateStatistics() {
 }
 
 function addFeedItem(name, type, storedAs, status = "uploaded") {
+    // --- FIX: Repeat / Duplicate info message ko rokne ke liye ---
+    if (status === "info") {
+        const existingInfo = uploadFeed.querySelector('.feed-item[data-status="info"]');
+        if (existingInfo) {
+            const textEl = existingInfo.querySelector(".feed-text");
+            if (textEl) textEl.textContent = name;
+            return;
+        }
+    }
+
     const item = document.createElement("div");
     item.className = `feed-item ok`;
     item.dataset.type = type;
@@ -163,10 +173,19 @@ document.querySelectorAll(".feed-delete").forEach(btn => {
     attachDeleteEvent(btn);
 });
 
+
+function removeInfoFeedItems() {
+    const infoItems = uploadFeed.querySelectorAll('.feed-item[data-status="info"]');
+    infoItems.forEach(item => item.remove());
+}
+
 async function processUpload(file, type) {
+    removeInfoFeedItems();
+
     const formData = new FormData();
     formData.append("file", file);
     formData.append("type", type);
+
     try {
         const response = await fetch("/workspace/upload/", {
             method: "POST",

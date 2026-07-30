@@ -40,6 +40,7 @@ body {
         0 25px 55px rgba(37, 99, 235, .18),
         0 12px 30px rgba(0, 0, 0, .08);
     animation: popup .7s ease;
+    isolation: isolate;
 }
 
 @keyframes popup {
@@ -62,38 +63,39 @@ body {
     height: 100%;
     overflow-y: auto;
     overflow-x: hidden;
-    transition: .6s ease-in-out;
-}
-
-.sign-in {
-    z-index: 2;
+    transition:
+        transform .6s ease,
+        opacity .6s ease;
+    will-change: transform, opacity;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    transform: translateZ(0);
 }
 
 .sign-up {
     opacity: 0;
     z-index: 1;
+    pointer-events: none;
+    transform: translateZ(0);
 }
 
 .container.active .sign-up {
     opacity: 1;
     z-index: 5;
-    transform: translateX(100%);
-    animation: show .6s;
+    pointer-events: auto;
+    transform: translateX(100%) translateZ(0);
 }
 
-@keyframes show {
+.sign-in {
+    z-index: 2;
+    pointer-events: auto;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    transform: translateZ(0);
+}
 
-    0%,
-    49.99% {
-        opacity: 0;
-        z-index: 1;
-    }
-
-    50%,
-    100% {
-        opacity: 1;
-        z-index: 5;
-    }
+.container.active .sign-in {
+    pointer-events: none;
 }
 
 form {
@@ -251,12 +253,27 @@ button:disabled {
     height: 100%;
     overflow: hidden;
     border-radius: 130px 0 0 130px;
-    transition: .6s ease-in-out;
+    /* Border-radius ko transition se hata diya gaya hai */
+    transition: transform .6s cubic-bezier(.4, 0, .2, 1);
     z-index: 1000;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    transform: translateZ(0);
+    /* Sirf transform GPU pe move hoga */
+    will-change: transform;
+    -webkit-mask-image: -webkit-radial-gradient(white, black);
+    contain: paint;
 }
 
 .container.active .toggle-container {
-    transform: translateX(-100%);
+    transform: translateX(-100%) translateZ(0);
+    /* Fixed border radius bina animation ke fast update hoga */
+    border-radius: 0 130px 130px 0;
+}
+
+.container.active .toggle-container {
+    /* 🔥 FIX: Acceleration drop na ho */
+    transform: translateX(-100%) translateZ(0);
     border-radius: 0 130px 130px 0;
 }
 
@@ -271,11 +288,15 @@ button:disabled {
             #3b82f6,
             #60a5fa);
     color: #ffffff;
-    transition: .6s ease-in-out;
+
+    transform: translateZ(0);
+    transition:
+        transform .6s cubic-bezier(.4, 0, .2, 1);
 }
 
 .container.active .toggle {
-    transform: translateX(50%);
+    /* 🔥 FIX: Acceleration drop na ho */
+    transform: translateX(50%) translateZ(0);
 }
 
 .toggle-panel {
@@ -288,6 +309,11 @@ button:disabled {
     align-items: center;
     text-align: center;
     padding: 0 45px;
+
+    /* 🔥 FIX: Text movement smoothly render hone ke liye */
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    transform: translateZ(0);
 }
 
 .toggle-panel h1 {
@@ -303,19 +329,21 @@ button:disabled {
 }
 
 .toggle-left {
-    transform: translateX(-200%);
+    transform: translateX(-200%) translateZ(0);
 }
 
 .container.active .toggle-left {
-    transform: translateX(0);
+    transform: translateX(0) translateZ(0);
 }
 
 .toggle-right {
     right: 0;
+    transform: translateZ(0);
+    /* Ensure base position is accelerated */
 }
 
 .container.active .toggle-right {
-    transform: translateX(200%);
+    transform: translateX(200%) translateZ(0);
 }
 
 .toggle::before {
@@ -328,6 +356,8 @@ button:disabled {
     border-radius: 50%;
     background: rgba(255, 255, 255, .14);
     animation: floatOne 8s ease-in-out infinite;
+    will-change: transform;
+    transform: translateZ(0);
 }
 
 .toggle::after {
@@ -340,6 +370,8 @@ button:disabled {
     border-radius: 50%;
     background: rgba(255, 255, 255, .10);
     animation: floatTwo 10s ease-in-out infinite;
+    will-change: transform;
+    transform: translateZ(0);
 }
 
 @keyframes floatOne {
@@ -432,10 +464,15 @@ button:disabled {
         width: 100%;
         height: 38%;
         border-radius: 40px 40px 0 0;
+        backface-visibility: hidden;
+        -webkit-backface-visibility: hidden;
+        transform: translateZ(0);
+        will-change: transform;
+        -webkit-mask-image: -webkit-radial-gradient(white, black);
     }
 
     .container.active .toggle-container {
-        transform: translateY(-163%);
+        transform: translateY(-163%) translateZ(0);
         border-radius: 0 0 40px 40px;
     }
 
@@ -444,34 +481,41 @@ button:disabled {
         top: -100%;
         width: 100%;
         height: 200%;
+        backface-visibility: hidden;
+        -webkit-backface-visibility: hidden;
+        transform: translateZ(0);
     }
 
     .container.active .toggle {
-        transform: translateY(50%);
+        transform: translateY(50%) translateZ(0);
     }
 
     .toggle-panel {
         width: 100%;
         height: 50%;
         padding: 0 28px;
+        backface-visibility: hidden;
+        -webkit-backface-visibility: hidden;
+        transform: translateZ(0);
     }
 
     .toggle-left {
         top: 0;
-        transform: translateY(-200%);
+        transform: translateY(-200%) translateZ(0);
     }
 
     .container.active .toggle-left {
-        transform: translateY(0);
+        transform: translateY(0) translateZ(0);
     }
 
     .toggle-right {
         right: auto;
         bottom: 0;
+        transform: translateZ(0);
     }
 
     .container.active .toggle-right {
-        transform: translateY(200%);
+        transform: translateY(200%) translateZ(0);
     }
 }
 
