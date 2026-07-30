@@ -4,6 +4,7 @@ const state = {
     currentTab: "all",
     results: null,
     isProcessing: false,
+    isExtracting: false,
     stats: {
         pdfs: Number(document.getElementById("statPDF").textContent),
         documents: Number(document.getElementById("statDocuments").textContent),
@@ -16,8 +17,12 @@ const chatLog = document.getElementById("chatLog");
 const resultsBody = document.getElementById("resultsBody");
 const refreshBtn = document.getElementById("refreshBtn");
 const logoutBtn = document.getElementById("logoutBtn");
+const doneBtn = document.getElementById("doneBtn");
+const doneBtnText = document.getElementById("doneBtnText");
+const doneSpinner = document.getElementById("doneSpinner");
 const uploadRows =
     document.querySelectorAll(".upload-row");
+
 function updateStatistics() {
     document.getElementById("statPDF").textContent =
         state.stats.pdfs;
@@ -28,14 +33,27 @@ function updateStatistics() {
     document.getElementById("statAudio").textContent =
         state.stats.audios;
 }
-function addFeedMessage(message, type = "") {
-    const item =
-        document.createElement("div");
+
+function addFeedItem(name, type, storedAs, status = "uploaded") {
+    // --- FIX: Repeat / Duplicate info message ko rokne ke liye ---
+    if (status === "info") {
+        const existingInfo = uploadFeed.querySelector('.feed-item[data-status="info"]');
+        if (existingInfo) {
+            const textEl = existingInfo.querySelector(".feed-text");
+            if (textEl) textEl.textContent = name;
+            return;
+        }
+    }
+
+    const item = document.createElement("div");
     item.className = `feed-item ok`;
     item.dataset.type = type;
+    item.dataset.stored = storedAs;
+    item.dataset.status = status;
 
     item.innerHTML = `
-    <span class="feed-text">${message}</span>
+    <span class="feed-text">${name}</span>
+    <span class="feed-status">${status}</span>
     <img src="/static/images/cross.png"
          class="feed-delete"
          alt="Delete"
@@ -51,9 +69,35 @@ function addFeedMessage(message, type = "") {
         );
     }
 }
+
+function updateFeedItemStatus(storedAs, newStatus) {
+    const items = uploadFeed.querySelectorAll(".feed-item");
+    for (const item of items) {
+        if (item.dataset.stored === storedAs) {
+            item.dataset.status = newStatus;
+            const statusEl = item.querySelector(".feed-status");
+            if (statusEl) {
+                statusEl.textContent = newStatus;
+            }
+            break;
+        }
+    }
+}
+
+function updateAllFeedItemsStatus(newStatus) {
+    const items = uploadFeed.querySelectorAll(".feed-item");
+    for (const item of items) {
+        item.dataset.status = newStatus;
+        const statusEl = item.querySelector(".feed-status");
+        if (statusEl) {
+            statusEl.textContent = newStatus;
+        }
+    }
+}
+
 function attachDeleteEvent(deleteBtn) {
 
-    deleteBtn.addEventListener("click", function (e) {
+    deleteBtn.addEventListener("click", async function (e) {
 
         e.stopPropagation();
 
@@ -61,43 +105,87 @@ function attachDeleteEvent(deleteBtn) {
 
         if (!feedItem) return;
 
+        const storedName = feedItem.dataset.stored;
         const type = feedItem.dataset.type;
 
-        switch (type) {
-
-            case "pdf":
-                if (state.stats.pdfs > 0) state.stats.pdfs--;
-                break;
-
-            case "docx":
-                if (state.stats.documents > 0) state.stats.documents--;
-                break;
-
-            case "image":
-                if (state.stats.images > 0) state.stats.images--;
-                break;
-
-            case "audio":
-                if (state.stats.audios > 0) state.stats.audios--;
-                break;
+        if (!storedName) {
+            feedItem.remove();
+            decrementStat(type);
+            updateStatistics();
+            return;
         }
 
-        updateStatistics();
+        try {
+            const formData = new FormData();
+            formData.append("stored_name", storedName);
 
-        feedItem.remove();
+            const response = await fetch("/workspace/remove/", {
+                method: "POST",
+                body: formData,
+                headers: {
+                    "X-CSRFToken": csrftoken
+                }
+            });
+
+            const data = await response.json();
+
+            if (data.success) {
+                decrementStat(type);
+                updateStatistics();
+                feedItem.remove();
+            } else {
+                console.error("Delete failed:", data.error);
+                // Still remove from UI as fallback
+                decrementStat(type);
+                updateStatistics();
+                feedItem.remove();
+            }
+        } catch (error) {
+            console.error("Delete error:", error);
+            // Still remove from UI as fallback
+            decrementStat(type);
+            updateStatistics();
+            feedItem.remove();
+        }
 
     });
 
+}
+
+function decrementStat(type) {
+    switch (type) {
+        case "pdf":
+            if (state.stats.pdfs > 0) state.stats.pdfs--;
+            break;
+        case "docx":
+            if (state.stats.documents > 0) state.stats.documents--;
+            break;
+        case "image":
+            if (state.stats.images > 0) state.stats.images--;
+            break;
+        case "audio":
+            if (state.stats.audios > 0) state.stats.audios--;
+            break;
+    }
 }
 
 document.querySelectorAll(".feed-delete").forEach(btn => {
     attachDeleteEvent(btn);
 });
 
+
+function removeInfoFeedItems() {
+    const infoItems = uploadFeed.querySelectorAll('.feed-item[data-status="info"]');
+    infoItems.forEach(item => item.remove());
+}
+
 async function processUpload(file, type) {
+    removeInfoFeedItems();
+
     const formData = new FormData();
     formData.append("file", file);
     formData.append("type", type);
+
     try {
         const response = await fetch("/workspace/upload/", {
             method: "POST",
@@ -124,15 +212,135 @@ async function processUpload(file, type) {
                     break;
             }
             updateStatistics();
-            addFeedMessage(`${file.name} Uploaded Successfully`, type);
+            addFeedItem(file.name, type, data.stored_as, "uploaded");
             console.log(data);
         } else {
-            addFeedMessage(data.error, "error");
+            addFeedItem(data.error, "error", "", "error");
         }
     } catch (error) {
         console.log(error);
     }
 }
+
+// Done button - start extraction for pending (uploaded) files only
+doneBtn.addEventListener("click", async function () {
+    // Guard 1: Prevent multiple clicks while extraction is already running
+    if (state.isExtracting) return;
+
+    // Guard 2: Also prevent clicks if button is already disabled
+    if (doneBtn.disabled) return;
+
+    // --- Immediate UI feedback on click ---
+    // Disable the button immediately to prevent duplicate clicks / double-clicks
+    doneBtn.disabled = true;
+    // Change button text to "Processing..." as soon as user clicks
+    doneBtnText.textContent = "Processing...";
+    // Show the spinner animation to indicate background work
+    doneSpinner.classList.remove("hidden");
+    // Set the extraction-in-progress flag to prevent concurrent requests
+    state.isExtracting = true;
+
+    try {
+        // Send the extraction request to the backend
+        const response = await fetch("/workspace/done/", {
+            method: "POST",
+            headers: {
+                "X-CSRFToken": csrftoken
+            }
+        });
+
+        const data = await response.json();
+
+        // --- Case 1: No new (pending) files to extract ---
+        // When `no_new_files` is True, all files have already been extracted.
+        // We display an informational message and restore the button to normal "Done" state.
+        if (data.no_new_files) {
+            // Inform the user that there are no new files to extract
+            addFeedItem("No new files to extract.", "ok", "", "info");
+            // Restore button to normal "Done" state (enabled)
+            doneBtn.disabled = false;
+            doneBtnText.textContent = "Done";
+            doneSpinner.classList.add("hidden");
+            state.isExtracting = false;
+            return;
+        }
+
+        // Only now update UI - there are files to process
+        doneBtn.disabled = true;
+        doneBtnText.textContent = "Extracting...";
+        doneSpinner.classList.remove("hidden");
+
+        const items = uploadFeed.querySelectorAll(".feed-item");
+
+        for (const item of items) {
+
+            if (item.dataset.status === "uploaded") {
+
+                item.dataset.status = "extracting";
+
+            }
+
+        }
+
+        if (data.success && data.results) {
+            // Update feed items based on extraction results
+            for (const result of data.results) {
+                if (result.status === "completed") {
+                    const items = uploadFeed.querySelectorAll(".feed-item");
+                    for (const item of items) {
+                        const textEl = item.querySelector(".feed-text");
+                        if (textEl && textEl.textContent.trim() === result.filename) {
+
+                            item.classList.add("extracted");
+                            break;
+                        }
+                    }
+                } else if (result.status === "error") {
+                    const items = uploadFeed.querySelectorAll(".feed-item");
+                    for (const item of items) {
+                        const textEl = item.querySelector(".feed-text");
+                        if (textEl && textEl.textContent.trim() === result.filename) {
+
+                            item.classList.remove("ok");
+                            item.classList.add("error");
+                            break;
+                        }
+                    }
+                }
+            }
+
+
+
+
+
+            // Extraction completed successfully — restore button to "Done" state
+            doneBtn.disabled = false;
+            doneBtnText.textContent = "Done";
+            doneSpinner.classList.add("hidden");
+            state.isExtracting = false;
+        } else {
+            // Extraction returned but had errors at the top level
+            doneBtn.disabled = false;
+            doneBtnText.textContent = "Done";
+            doneSpinner.classList.add("hidden");
+            state.isExtracting = false;
+            if (data.error) {
+                addFeedItem(data.error, "error", "", "error");
+            }
+        }
+    } catch (error) {
+        // --- Case 3: Network or unexpected error during extraction ---
+        console.error("Done error:", error);
+        // Show error message in the upload feed
+        addFeedItem("Extraction failed. Please try again.", "error", "", "error");
+        // Re-enable the button and restore text to "Done" so the user can retry
+        doneBtn.disabled = false;
+        doneBtnText.textContent = "Done";
+        doneSpinner.classList.add("hidden");
+        state.isExtracting = false;
+    }
+});
+
 uploadRows.forEach(row => {
     const input =
         row.querySelector("input");
@@ -168,6 +376,7 @@ uploadRows.forEach(row => {
         );
     });
 });
+
 const chatForm = document.getElementById("chatForm");
 const chatInput = document.getElementById("chatInput");
 const sendBtn = document.querySelector(".btn-send");
@@ -400,3 +609,38 @@ chatForm.addEventListener("submit", function (e) {
     sendBtn.disabled = true;
     sendBtn.classList.remove("active");
 });
+
+/* ==========================
+   Profile Dropdown
+========================== */
+
+const profileAvatar = document.getElementById("profileAvatar");
+const profileDropdown = document.getElementById("profileDropdown");
+if (profileAvatar && profileDropdown) {
+
+    console.log("Profile dropdown loaded");
+
+    profileAvatar.addEventListener("click", function (event) {
+
+        console.log("Avatar clicked");
+
+        event.stopPropagation();
+
+        profileDropdown.classList.toggle("show");
+
+    });
+
+    document.addEventListener("click", function () {
+
+        profileDropdown.classList.remove("show");
+
+    });
+
+    profileDropdown.addEventListener("click", function (event) {
+
+        event.stopPropagation();
+
+    });
+
+}
+

@@ -18,13 +18,14 @@ from django.contrib import admin
 from django.urls import include, path
 from django.conf import settings
 from django.conf.urls.static import static
-from apps.accounts.views import auth_view, logout_view
+from apps.accounts.views import auth_view, logout_view, forgot_view
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', auth_view, name='login'),
     path('workspace/', include('apps.workspace.urls')),
     path('logout/', logout_view, name='logout'),
+    path('forgot-password/',forgot_view, name='forgot')
 ]
 
 if settings.DEBUG:

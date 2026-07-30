@@ -1,6 +1,7 @@
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
+from django.contrib.auth.models import User
 
 
 def auth_view(request):
@@ -68,3 +69,20 @@ def auth_view(request):
 def logout_view(request):
     logout(request)
     return redirect("login")
+
+def forgot_view(request):
+    message = None
+
+    if request.method == "POST":
+        email = (request.POST.get("email") or "").strip()
+
+        if not email:
+            message = "Please enter your email address."
+        else:
+            try:
+                user = User.objects.get(email=email)
+                message = "User Found"
+            except User.DoesNotExist:
+                message = "If an account exists with this email, we have sent a password reset link."
+
+    return render(request, "accounts/forgot.html", {"message": message})

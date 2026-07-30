@@ -57,3 +57,25 @@ def upload(request):
         return JsonResponse({"success": False, "error": exc.message}, status=exc.status)
     except UploadSaveError as exc:
         return JsonResponse({"success": False, "error": exc.message}, status=500)
+
+
+@login_required
+@require_POST
+def remove_file(request):
+    """Remove an uploaded file from backend storage and session."""
+    stored_name = request.POST.get("stored_name")
+    if not stored_name:
+        return JsonResponse({"success": False, "error": "No stored_name provided."}, status=400)
+
+    payload = UploadService.remove_file(request, stored_name)
+    status = 200 if payload["success"] else 404
+    return JsonResponse(payload, status=status)
+
+
+@login_required
+@require_POST
+def done(request):
+    """Start extraction for all remaining uploaded files."""
+    payload = UploadService.process_done(request)
+    status = 200 if payload["success"] else 400
+    return JsonResponse(payload, status=status)
