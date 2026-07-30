@@ -610,3 +610,37 @@ chatForm.addEventListener("submit", function (e) {
     sendBtn.classList.remove("active");
 });
 
+/* ==========================
+   Profile Dropdown
+========================== */
+
+const profileAvatar = document.getElementById("profileAvatar");
+const profileDropdown = document.getElementById("profileDropdown");
+if (profileAvatar && profileDropdown) {
+
+    console.log("Profile dropdown loaded");
+
+    profileAvatar.addEventListener("click", function (event) {
+
+        console.log("Avatar clicked");
+
+        event.stopPropagation();
+
+        profileDropdown.classList.toggle("show");
+
+    });
+
+    document.addEventListener("click", function () {
+
+        profileDropdown.classList.remove("show");
+
+    });
+
+    profileDropdown.addEventListener("click", function (event) {
+
+        event.stopPropagation();
+
+    });
+
+}
+

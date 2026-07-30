@@ -9,6 +9,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token }}">
     <title>UniRAG | Universal Retrieval-Augmented Generation System</title>
+    {% load static %}
+
+    <link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
     <link rel="stylesheet" href="{% static 'CSS/index.css' %}">
 
 </head>
@@ -33,10 +36,54 @@
 
         <div class="header-actions">
 
-            <a id="logoutBtn" class="avatar-btn" title="Logout" href="{% url 'logout' %}">
+            <!-- <a id="logoutBtn" class="avatar-btn" title="Logout" href="{% url 'logout' %}">
                 Logout
-            </a>
+            </a> -->
 
+            <div class="profile-menu">
+
+                <div class="profile-avatar" id="profileAvatar">
+
+                    <span class="avatar-text">
+                        👤
+                    </span>
+
+                </div>
+
+                <div class="profile-dropdown" id="profileDropdown">
+
+                    <div class="dropdown-header">
+
+                        <div class="dropdown-avatar">
+                            👤
+                        </div>
+
+                        <div class="dropdown-user">
+                            <h4>
+                                {{ request.user.get_full_name|default:request.user.username }}
+                            </h4>
+                            <p>
+                                {{ request.user.email }}
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                    <hr>
+
+                    <a href="#">My Profile</a>
+                    <a href="#">Settings</a>
+                    <a href="#">History</a>
+                    <a href="#">Data Privacy</a>
+                    <a href="#">About</a>
+                    <a href="#">Help</a>
+                    <hr>
+                    <a href="{% url 'logout' %}" class="logout-link">
+                        Logout
+                    </a>
+                </div>
+            </div>
         </div>
 
     </header>
@@ -138,7 +185,8 @@
             <div id="uploadFeed" class="upload-feed">
 
                 {% for item in uploaded_files %}
-                <div class="feed-item ok" data-type="{{ item.type }}" data-stored="{{ item.stored_as }}" data-status="{{ item.status|default:'uploaded' }}">
+                <div class="feed-item ok" data-type="{{ item.type }}" data-stored="{{ item.stored_as }}"
+                    data-status="{{ item.status|default:'uploaded' }}">
                     <span class="feed-text">
                         {{ item.name }}
                     </span>
