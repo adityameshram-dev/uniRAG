@@ -71,14 +71,18 @@ def logout_view(request):
     return redirect("login")
 
 def forgot_view(request):
+    message = None
+
     if request.method == "POST":
         email = (request.POST.get("email") or "").strip()
-        try:
-            user = User.objects.get(
-                email=email,
-            )
-            print("User Found")
-        except User.DoesNotExist:
-            print("If an account exists with this email,we have sent a password reset link.")
 
-    return render(request,"accounts/forgot.html")
+        if not email:
+            message = "Please enter your email address."
+        else:
+            try:
+                user = User.objects.get(email=email)
+                message = "User Found"
+            except User.DoesNotExist:
+                message = "If an account exists with this email, we have sent a password reset link."
+
+    return render(request, "accounts/forgot.html", {"message": message})
