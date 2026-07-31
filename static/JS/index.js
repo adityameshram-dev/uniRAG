@@ -14,6 +14,8 @@ const state = {
 };
 const uploadFeed = document.getElementById("uploadFeed");
 const chatLog = document.getElementById("chatLog");
+
+applyAvatarColors();
 const resultsBody = document.getElementById("resultsBody");
 const refreshBtn = document.getElementById("refreshBtn");
 const logoutBtn = document.getElementById("logoutBtn");
@@ -22,6 +24,15 @@ const doneBtnText = document.getElementById("doneBtnText");
 const doneSpinner = document.getElementById("doneSpinner");
 const uploadRows =
     document.querySelectorAll(".upload-row");
+
+function applyAvatarColors() {
+    document.querySelectorAll("[data-avatar-color]").forEach((element) => {
+        const color = element.getAttribute("data-avatar-color");
+        if (color) {
+            element.style.backgroundColor = color;
+        }
+    });
+}
 
 function updateStatistics() {
     document.getElementById("statPDF").textContent =

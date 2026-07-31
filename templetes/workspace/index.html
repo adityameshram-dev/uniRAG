@@ -36,14 +36,10 @@
 
         <div class="header-actions">
 
-            <!-- <a id="logoutBtn" class="avatar-btn" title="Logout" href="{% url 'logout' %}">
-                Logout
-            </a> -->
-
             <div class="profile-menu">
 
                 <div class="profile-avatar" id="profileAvatar"
-                    style="background-color: {{ request.user.get_full_name|default:request.user.username|avatar_color }};">
+                    data-avatar-color="{{ request.user.get_full_name|default:request.user.username|avatar_color }}">
 
                     <span class="avatar-text">
                         {{ request.user.get_full_name|default:request.user.username|initials }}
@@ -56,7 +52,7 @@
                     <div class="dropdown-header">
 
                         <div class="dropdown-avatar"
-                            style="background-color: {{ request.user.get_full_name|default:request.user.username|avatar_color }};">
+                            data-avatar-color="{{ request.user.get_full_name|default:request.user.username|avatar_color }}">
 
                             {{ request.user.get_full_name|default:request.user.username|initials }}
 
