@@ -1,0 +1,184 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>About — UniRAG</title>
+    <link rel="stylesheet" href="{% static 'CSS/about.css' %}">
+</head>
+<body>
+
+    <!-- Step 2: Top Navigation -->
+    <div class="about-nav">
+        <a href="{% url 'workspace' %}" class="back-link">&larr; Back to Workspace</a>
+    </div>
+
+    <div class="about-container">
+
+        <!-- Step 3: Hero Section -->
+        <section class="about-hero">
+            <img src="{% static 'Images/logo/logo8.png' %}" alt="UniRAG Logo" class="about-logo">
+            <h1>UniRAG</h1>
+            <p class="hero-subtitle">Universal Retrieval-Augmented Generation System</p>
+            <span class="version-badge">Version 1.0.0</span>
+        </section>
+
+        <!-- Step 4: About UniRAG -->
+        <section class="about-section intro">
+             <h2>About UniRAG</h2>
+            <p>
+                UniRAG is a unified multimodal platform built to bring documents, images,
+                and audio together under a single searchable knowledge base. It was created
+                to solve a simple but common problem — important information is often
+                scattered across different file formats, making it hard to search and connect.
+                UniRAG extracts, indexes, and retrieves knowledge from all these formats in
+                one place, so answers can be found without switching between tools.
+            </p>
+        </section>
+
+        <!-- Step 5: Feature Cards -->
+        <section class="about-section">
+            <h2>What UniRAG Can Do</h2>
+            <div class="feature-grid">
+                <div class="feature-card">
+                    <span class="feature-icon">📄</span>
+                    <h3>PDF Understanding</h3>
+                    <p>Extracts and processes text content from PDF documents.</p>
+                </div>
+                <div class="feature-card">
+                    <span class="feature-icon">🖼️</span>
+                    <h3>Image Analysis</h3>
+                    <p>Reads text embedded in images using OCR technology.</p>
+                </div>
+                <div class="feature-card">
+                    <span class="feature-icon">🎤</span>
+                    <h3>Audio Processing</h3>
+                    <p>Transcribes speech from audio recordings into searchable text.</p>
+                </div>
+                <div class="feature-card">
+                    <span class="feature-icon">🧠</span>
+                    <h3>AI Semantic Search</h3>
+                    <p>Finds relevant information based on meaning, not just keywords.</p>
+                </div>
+                <div class="feature-card">
+                    <span class="feature-icon">💬</span>
+                    <h3>Intelligent Chat</h3>
+                    <p>Ask questions in natural language and get grounded answers.</p>
+                </div>
+                <div class="feature-card">
+                    <span class="feature-icon">⚡</span>
+                    <h3>Fast Retrieval</h3>
+                    <p>Quickly surfaces the most relevant sources across all formats.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Step 6: Workflow -->
+        <section class="about-section">
+            <h2>How It Works</h2>
+            <div class="workflow">
+                <div class="workflow-step">
+                    <span class="workflow-num">1</span>
+                    <span class="workflow-label">Upload</span>
+                </div>
+                <div class="workflow-arrow">↓</div>
+                <div class="workflow-step">
+                    <span class="workflow-num">2</span>
+                    <span class="workflow-label">Extract</span>
+                </div>
+                <div class="workflow-arrow">↓</div>
+                <div class="workflow-step">
+                    <span class="workflow-num">3</span>
+                    <span class="workflow-label">Index</span>
+                </div>
+                <div class="workflow-arrow">↓</div>
+                <div class="workflow-step">
+                    <span class="workflow-num">4</span>
+                    <span class="workflow-label">Retrieve</span>
+                </div>
+                <div class="workflow-arrow">↓</div>
+                <div class="workflow-step">
+                    <span class="workflow-num">5</span>
+                    <span class="workflow-label">Generate Answer</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Step 7: Technology Stack -->
+        <section class="about-section">
+            <h2>Technology Stack</h2>
+            <div class="tag-grid">
+                <span class="tech-tag">Python</span>
+                <span class="tech-tag">Django</span>
+                <span class="tech-tag">MySQL</span>
+                <span class="tech-tag">LangChain</span>
+                <span class="tech-tag">FAISS</span>
+                <span class="tech-tag">Transformers</span>
+                <span class="tech-tag">HTML</span>
+                <span class="tech-tag">CSS</span>
+                <span class="tech-tag">JavaScript</span>
+            </div>
+        </section>
+
+        <!-- Step 8: Supported Formats -->
+        <section class="about-section">
+            <h2>Supported Formats</h2>
+            <div class="tag-grid">
+                <span class="format-tag">PDF</span>
+                <span class="format-tag">DOCX</span>
+                <span class="format-tag">PNG</span>
+                <span class="format-tag">JPG</span>
+                <span class="format-tag">JPEG</span>
+                <span class="format-tag">WEBP</span>
+                <span class="format-tag">MP3</span>
+                <span class="format-tag">WAV</span>
+                <span class="format-tag">M4A</span>
+            </div>
+        </section>
+
+        <!-- Step 9: Future Roadmap -->
+        <section class="about-section">
+            <h2>Future Roadmap</h2>
+            <ul class="roadmap-list">
+                <li>Voice Chat</li>
+                <li>OCR</li>
+                <li>Video Support</li>
+                <li>Cloud Storage</li>
+                <li>API</li>
+                <li>Multi-language</li>
+            </ul>
+        </section>
+
+        <!-- Step 10: Project Information -->
+        <section class="about-section">
+            <h2>Project Information</h2>
+            <div class="info-grid">
+                <div class="info-item">
+                    <span class="info-label">Version</span>
+                    <span class="info-value">1.0.0</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">License</span>
+                    <span class="info-value">MIT</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Created By</span>
+                    <span class="info-value">Team UniRAG</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Last Updated</span>
+                    <span class="info-value">July 2026</span>
+                </div>
+            </div>
+        </section>
+
+    </div>
+
+    <!-- Step 11: Footer -->
+    <footer class="about-footer">
+        <p>&copy; 2026 UniRAG. Made with ❤️ using Django.</p>
+    </footer>
+
+</body>
+</html>

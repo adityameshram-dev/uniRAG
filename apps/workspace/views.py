@@ -79,3 +79,7 @@ def done(request):
     payload = UploadService.process_done(request)
     status = 200 if payload["success"] else 400
     return JsonResponse(payload, status=status)
+
+@login_required
+def about(request):
+    return render(request, 'about/about.html')
