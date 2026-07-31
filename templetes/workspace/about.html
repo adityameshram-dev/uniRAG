@@ -1,0 +1,346 @@
+    {% load static %}
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>About — UniRAG</title>
+        <link rel="stylesheet" href="{% static 'CSS/about.css' %}">
+    </head>
+    <body>
+
+        <!-- Step 2: Top Navigation -->
+        <div class="about-nav">
+            <a href="{% url 'workspace' %}" class="back-link">&larr; Back to Workspace</a>
+        </div>
+
+        <div class="about-container">
+
+      <!-- Hero Section -->
+<section class="about-hero">
+
+    <div class="hero-logo">
+        <img src="{% static 'Images/logo/logo8.png' %}"
+             alt="UniRAG Logo"
+             class="about-logo">
+    </div>
+
+    <div class="hero-content">
+
+        <h1 class="hero-title">
+            UniRAG
+        </h1>
+
+        <p class="hero-subtitle">
+            Universal Retrieval-Augmented Generation System
+        </p>
+
+        <span class="version-badge">
+            Version 1.0.0
+        </span>
+
+    </div>
+
+</section>
+
+       <!-- Step 4 : About UniRAG -->
+
+<section class="about-section">
+
+    <h2>About UniRAG</h2>
+
+    <div class="about-content">
+
+        <div class="about-card">
+            <h3>What is UniRAG?</h3>
+            <p>
+                UniRAG is an AI-powered Retrieval-Augmented Generation (RAG)
+                platform that enables users to search, understand and interact
+                with knowledge from multiple document formats through a single
+                intelligent workspace.
+            </p>
+        </div>
+
+        <div class="about-card">
+            <h3>Why was it built?</h3>
+            <p>
+                Information is often scattered across PDFs, images,
+                documents and audio files. UniRAG brings all of these
+                together into one searchable knowledge base, making
+                information easier to discover.
+            </p>
+        </div>
+
+        <div class="about-card">
+            <h3>How does it help?</h3>
+            <p>
+                Instead of simple keyword matching, UniRAG performs
+                semantic search and Retrieval-Augmented Generation (RAG)
+                to produce accurate, context-aware AI responses grounded
+                in your uploaded data.
+            </p>
+        </div>
+
+    </div>
+
+</section>
+<!-- Step 5 : Mission -->
+
+<section class="about-section mission-section">
+
+    <h2>Our Mission</h2>
+
+    <div class="mission-card">
+
+        <h3>Making AI Knowledge Retrieval Simple</h3>
+
+        <p>
+            Our mission is to make multimodal knowledge retrieval simple,
+            accurate, and accessible through AI. UniRAG enables users to
+            search, understand, and interact with information from multiple
+            file formats using Retrieval-Augmented Generation (RAG) and
+            semantic search.
+        </p>
+
+    </div>
+
+</section>
+
+<!-- Step 6 : Why Choose UniRAG -->
+
+<section class="about-section">
+    <h2>Why Choose UniRAG</h2>
+
+    <div class="choose-grid">
+
+        <div class="choose-card">
+            <div class="choose-icon"></div>
+            <h3>Unified Knowledge Platform</h3>
+            <p>Access documents, images, and audio from one intelligent workspace without switching between multiple tools.</p>
+        </div>
+
+        <div class="choose-card">
+            <div class="choose-icon"></div>
+            <h3>Semantic Retrieval</h3>
+            <p>Retrieve information based on meaning instead of keywords for more accurate search results.</p>
+        </div>
+
+        <div class="choose-card">
+            <div class="choose-icon"></div>
+            <h3>Grounded AI Responses</h3>
+            <p>Generate AI answers that are grounded in your uploaded knowledge to improve reliability.</p>
+        </div>
+
+    </div>
+</section>
+
+           <!-- Step 7 : Core Features -->
+
+<section class="about-section">
+
+    <h2>Core Features</h2>
+
+    <div class="feature-grid">
+
+        <div class="feature-card">
+            <span class="feature-icon">📄</span>
+            <h3>PDF Understanding</h3>
+            <p>
+                Extracts, analyzes, and understands text from PDF documents
+                to make information searchable and AI-ready.
+            </p>
+        </div>
+
+        <div class="feature-card">
+            <span class="feature-icon">🖼️</span>
+            <h3>Image Analysis</h3>
+            <p>
+                Reads visual content and extracts embedded text using
+                intelligent image processing techniques.
+            </p>
+        </div>
+
+        <div class="feature-card">
+            <span class="feature-icon">🎤</span>
+            <h3>Audio Processing</h3>
+            <p>
+                Converts speech into searchable text through automatic
+                speech recognition and transcription.
+            </p>
+        </div>
+
+        <div class="feature-card">
+            <span class="feature-icon">🧠</span>
+            <h3>Semantic Search</h3>
+            <p>
+                Understands the meaning behind your queries instead of
+                relying only on exact keyword matching.
+            </p>
+        </div>
+
+        <div class="feature-card">
+            <span class="feature-icon">💬</span>
+            <h3>AI-Powered Chat</h3>
+            <p>
+                Ask questions naturally and receive context-aware answers
+                generated from your uploaded knowledge.
+            </p>
+        </div>
+
+        <div class="feature-card">
+            <span class="feature-icon">⚡</span>
+            <h3>Fast Retrieval</h3>
+            <p>
+                Quickly retrieves the most relevant information from your
+                documents with optimized AI search.
+            </p>
+        </div>
+
+    </div>
+
+</section>
+<!-- Step 8 : How UniRAG Works -->
+
+<section class="about-section">
+
+    <h2>How UniRAG Works</h2>
+
+    <div class="workflow">
+
+        <div class="workflow-step">
+            <span class="workflow-num">1</span>
+            <span class="workflow-label">Upload Files</span>
+        </div>
+
+        <div class="workflow-arrow">↓</div>
+
+        <div class="workflow-step">
+            <span class="workflow-num">2</span>
+            <span class="workflow-label">Extract Content</span>
+        </div>
+
+        <div class="workflow-arrow">↓</div>
+
+        <div class="workflow-step">
+            <span class="workflow-num">3</span>
+            <span class="workflow-label">Build Search Index</span>
+        </div>
+
+        <div class="workflow-arrow">↓</div>
+
+        <div class="workflow-step">
+            <span class="workflow-num">4</span>
+            <span class="workflow-label">Retrieve Relevant Knowledge</span>
+        </div>
+
+        <div class="workflow-arrow">↓</div>
+
+        <div class="workflow-step">
+            <span class="workflow-num">5</span>
+            <span class="workflow-label">Generate AI Response</span>
+        </div>
+
+    </div>
+
+</section>
+<!-- Step 9 : Technology Stack -->
+
+<section class="about-section">
+
+    <h2>Technology Stack</h2>
+
+    <div class="tech-grid">
+
+        <span class="tech-tag">Python</span>
+        <span class="tech-tag">Django</span>
+        <span class="tech-tag">MySQL</span>
+        <span class="tech-tag">LangChain</span>
+        <span class="tech-tag">FAISS</span>
+        <span class="tech-tag">Transformers</span>
+        <span class="tech-tag">HTML5</span>
+        <span class="tech-tag">CSS3</span>
+        <span class="tech-tag">JavaScript</span>
+
+    </div>
+
+</section>
+            <!-- Step 9: Future Roadmap -->
+            <section class="about-section">
+                <h2>Future Roadmap</h2>
+                <ul class="roadmap-list">
+                    <li>Voice Chat</li>
+                    <li>OCR</li>
+                    <li>Video Support</li>
+                    <li>Cloud Storage</li>
+                    <li>API</li>
+                    <li>Multi-language</li>
+                </ul>
+            </section>
+
+            <!-- Project Information -->
+<section class="about-section">
+
+<h2>Project Information</h2>
+
+<div class="project-info">
+
+<div class="project-item">
+<span>Version</span>
+<strong>1.0.0</strong>
+</div>
+
+<div class="project-item">
+<span>Status</span>
+<strong>Active Development</strong>
+</div>
+
+<div class="project-item">
+<span>License</span>
+<strong>MIT</strong>
+</div>
+
+<div class="project-item">
+<span>Maintained By</span>
+<strong>UniRAG Team</strong>
+</div>
+
+</div>
+
+</section>
+
+
+<!-- =========================
+     FOOTER
+========================= -->
+
+<footer class="about-footer">
+
+    <div class="footer-brand">
+        <h3>UniRAG</h3>
+
+        <p>
+            Universal Retrieval-Augmented Generation System
+        </p>
+    </div>
+
+
+    <div class="footer-info">
+
+        <span>
+            Built using Django and modern AI technologies.
+        </span>
+
+    </div>
+
+
+    <div class="footer-bottom">
+
+        <p>
+            © 2026 UniRAG. All Rights Reserved.
+        </p>
+
+    </div>
+
+
+</footer>
+

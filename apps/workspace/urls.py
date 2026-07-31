@@ -7,5 +7,5 @@ urlpatterns = [
     path("upload/", upload, name="workspace_upload"),
     path("remove/", remove_file, name="workspace_remove"),
     path("done/", done, name="workspace_done"),
-     path("about/", about, name="about"),
+    path("about/", about, name="about"),
 ]

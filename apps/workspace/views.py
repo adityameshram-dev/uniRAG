@@ -82,4 +82,4 @@ def done(request):
 
 @login_required
 def about(request):
-    return render(request, 'about/about.html')
+    return render(request, 'workspace/about.html')
