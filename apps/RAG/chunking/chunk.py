@@ -14,7 +14,7 @@ def createchunks(text,chunksize,chunkoverlap):
     chunks = splitter.split_text(text)
 
     print(f"\nTotal Chunks: {len(chunks)}\n")
-    # printchunks(chunks)
+    printchunks(chunks)
     return chunks
 
 def printchunks(chunks):
