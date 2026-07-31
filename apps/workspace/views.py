@@ -1,6 +1,6 @@
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
-from django.shortcuts import render
+from django.shortcuts import render, redirect
 from django.views.decorators.http import require_POST
 from django.contrib.auth.decorators import login_required
 from apps.workspace.exceptions import UploadSaveError, UploadValidationError
@@ -82,5 +82,8 @@ def done(request):
 
 
 @login_required
-def myprofile(request):
-    return render(request, "workspace/myprofile.html")
+def settings(request):
+    # Settings is now a modal included in the workspace home page.
+    # Keep the old URL working by redirecting to the home page
+    # where the modal lives, instead of rendering a bare fragment.
+    return redirect("workspace")
