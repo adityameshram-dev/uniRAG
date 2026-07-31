@@ -985,7 +985,6 @@ body {
     width: 42px;
     height: 42px;
     border-radius: 50%;
-    background: linear-gradient(135deg, #2563eb, #3b82f6);
     display: flex;
     justify-content: center;
     align-items: center;
@@ -1050,7 +1049,6 @@ body {
     width: 46px;
     height: 46px;
     border-radius: 50%;
-    background: linear-gradient(135deg, #2563eb, #3b82f6);
     display: flex;
     justify-content: center;
     align-items: center;
