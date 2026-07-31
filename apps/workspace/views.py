@@ -80,13 +80,11 @@ def done(request):
     status = 200 if payload["success"] else 400
     return JsonResponse(payload, status=status)
 
-<<<<<<< HEAD
 @login_required
 def about(request):
-    return render(request, 'workspace/about.html')
-=======
+    return render(request, "workspace/about.html")
+
 
 @login_required
 def myprofile(request):
     return render(request, "workspace/myprofile.html")
->>>>>>> main
