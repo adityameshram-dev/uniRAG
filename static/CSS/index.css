@@ -57,15 +57,14 @@ body {
 }
 
 .brand-logo {
-    width: 48px;
-    height: 48px;
+    width: 44px;      /* 42px se chhota */
+    height: 44px;
     object-fit: contain;
     border-radius: 10px;
     flex-shrink: 0;
 
-    transform: scale(1.4);
+    transform: scale(1.2);   /* ya is line ko hata do */
 }
-
 .brand-content {
     display: flex;
     flex-direction: column;
