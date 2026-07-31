@@ -13,22 +13,7 @@
 
     <link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
     <link rel="stylesheet" href="{% static 'CSS/index.css' %}">
-
     <link rel="stylesheet" href="{% static 'CSS/settings.css' %}">
-
-    <script>
-        /* Apply saved theme before paint to avoid flash-of-wrong-theme.
-           Full theme logic lives in settings.js. */
-        (function () {
-            try {
-                var theme = localStorage.getItem('uniRAG_theme') || 'system';
-                var dark = theme === 'dark' ||
-                    (theme === 'system' &&
-                        window.matchMedia('(prefers-color-scheme: dark)').matches);
-                if (dark) document.documentElement.classList.add('dark-theme');
-            } catch (e) { }
-        })();
-    </script>
 
 </head>
 
