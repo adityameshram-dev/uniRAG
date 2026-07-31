@@ -9,7 +9,7 @@ def extract_pdf(file_path: Path) -> str:
     text = ""
 
     for page in document:
-        text += page.get_text()
+        text += page.get_text() + "\n\n"
 
     document.close()
 
