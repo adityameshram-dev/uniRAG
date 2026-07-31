@@ -35,7 +35,20 @@ function updateStatistics() {
 }
 
 function addFeedItem(name, type, storedAs, status = "uploaded") {
-    // --- FIX: Repeat / Duplicate info message ko rokne ke liye ---
+
+
+    // Prevent duplicate system messages only
+    if (type === "system-error") {
+
+        const existingMessage = uploadFeed.querySelector(
+            '.feed-item[data-type="system-error"]'
+        );
+
+        if (existingMessage) {
+            return;
+        }
+    }
+
     if (status === "info") {
         const existingInfo = uploadFeed.querySelector('.feed-item[data-status="info"]');
         if (existingInfo) {
@@ -46,8 +59,9 @@ function addFeedItem(name, type, storedAs, status = "uploaded") {
     }
 
     const item = document.createElement("div");
-    item.className = `feed-item ok`;
-    item.dataset.type = type;
+    item.className = status === "error"
+        ? "feed-item error"
+        : "feed-item ok"; item.dataset.type = type;
     item.dataset.stored = storedAs;
     item.dataset.status = status;
 
@@ -301,8 +315,16 @@ doneBtn.addEventListener("click", async function () {
                         const textEl = item.querySelector(".feed-text");
                         if (textEl && textEl.textContent.trim() === result.filename) {
 
+                            item.dataset.status = "error";
+
+                            const statusEl = item.querySelector(".feed-status");
+                            if (statusEl) {
+                                statusEl.textContent = "error";
+                            }
+
                             item.classList.remove("ok");
                             item.classList.add("error");
+
                             break;
                         }
                     }
@@ -331,9 +353,22 @@ doneBtn.addEventListener("click", async function () {
     } catch (error) {
         // --- Case 3: Network or unexpected error during extraction ---
         console.error("Done error:", error);
-        // Show error message in the upload feed
-        addFeedItem("Extraction failed. Please try again.", "error", "", "error");
-        // Re-enable the button and restore text to "Done" so the user can retry
+
+        // Prevent duplicate extraction error message
+        const existingError = uploadFeed.querySelector(
+            '.feed-item[data-status="error"]'
+        );
+
+        if (!existingError) {
+            addFeedItem(
+                "Extraction failed. Please try again.",
+                "system-error",
+                "",
+                "error"
+            );
+        }
+
+        // Restore button state
         doneBtn.disabled = false;
         doneBtnText.textContent = "Done";
         doneSpinner.classList.add("hidden");
