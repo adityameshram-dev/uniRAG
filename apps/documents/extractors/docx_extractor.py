@@ -24,5 +24,5 @@ def extract_docx(file_path: Path) -> str:
             if row_data:
                 text.append(" | ".join(row_data))
 
-    print(str(text))
+
     return "\n".join(text)

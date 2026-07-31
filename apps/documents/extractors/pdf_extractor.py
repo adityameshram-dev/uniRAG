@@ -13,6 +13,4 @@ def extract_pdf(file_path: Path) -> str:
 
     document.close()
 
-    print(text)
-
     return text
