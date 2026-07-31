@@ -2,7 +2,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_POST
-
+from django.contrib.auth.decorators import login_required
 from apps.workspace.exceptions import UploadSaveError, UploadValidationError
 from apps.workspace.services.upload_service import UploadService
 
@@ -79,3 +79,8 @@ def done(request):
     payload = UploadService.process_done(request)
     status = 200 if payload["success"] else 400
     return JsonResponse(payload, status=status)
+
+
+@login_required
+def myprofile(request):
+    return render(request, "workspace/myprofile.html")

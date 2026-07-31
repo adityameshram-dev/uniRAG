@@ -72,7 +72,9 @@
 
                     <hr>
 
-                    <a href="#">My Profile</a>
+                    <a href="#" id="myProfileBtn">
+                        My Profile
+                    </a>
                     <a href="#">Settings</a>
                     <a href="#">History</a>
                     <a href="#">Data Privacy</a>
@@ -294,6 +296,24 @@
         </aside>
 
     </main>
+
+    <!-- Profile Popup -->
+
+    <div id="profileOverlay" class="profile-overlay">
+
+        <div class="profile-modal">
+
+            <button id="closeProfile" class="close-profile">
+                ×
+            </button>
+
+            <div id="profileContent">
+
+            </div>
+
+        </div>
+
+    </div>
 
     <script src="{% static 'JS/index.js' %}"></script>
 

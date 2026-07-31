@@ -690,3 +690,37 @@ if (profileAvatar && profileDropdown) {
 
 }
 
+/* ==========================
+   My Profile Popup
+========================== */
+
+const myProfileBtn = document.getElementById("myProfileBtn");
+const profileOverlay = document.getElementById("profileOverlay");
+const closeProfile = document.getElementById("closeProfile");
+
+
+if (myProfileBtn && profileOverlay) {
+
+    myProfileBtn.addEventListener("click", function (e) {
+
+        e.preventDefault();
+
+        profileOverlay.classList.add("show");
+
+        profileDropdown.classList.remove("show");
+
+    });
+
+
+}
+
+
+if (closeProfile) {
+
+    closeProfile.addEventListener("click", function () {
+
+        profileOverlay.classList.remove("show");
+
+    });
+
+}
