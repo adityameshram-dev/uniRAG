@@ -19,5 +19,5 @@ def extract_image(file_path: Path) -> str:
         return ""
 
     output = "\n".join(result)
-    print(output)
+
     return output

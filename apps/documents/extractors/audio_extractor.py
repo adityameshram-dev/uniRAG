@@ -15,5 +15,5 @@ def extract_audio(file_path: Path) -> str:
     model = _get_whisper_model()
     result = model.transcribe(str(file_path), fp16=False)
     text = result["text"].strip()
-    print(text)
+
     return text
