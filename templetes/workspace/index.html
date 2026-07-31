@@ -1,4 +1,5 @@
 {% load static %}
+{% load user_icon %}
 
 <!DOCTYPE html>
 <html lang="en">
@@ -9,7 +10,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token }}">
     <title>UniRAG | Universal Retrieval-Augmented Generation System</title>
-    {% load static %}
 
     <link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
     <link rel="stylesheet" href="{% static 'CSS/index.css' %}">
@@ -36,16 +36,13 @@
 
         <div class="header-actions">
 
-            <!-- <a id="logoutBtn" class="avatar-btn" title="Logout" href="{% url 'logout' %}">
-                Logout
-            </a> -->
-
             <div class="profile-menu">
 
-                <div class="profile-avatar" id="profileAvatar">
+                <div class="profile-avatar" id="profileAvatar"
+                    data-avatar-color="{{ request.user.get_full_name|default:request.user.username|avatar_color }}">
 
                     <span class="avatar-text">
-                        👤
+                        {{ request.user.get_full_name|default:request.user.username|initials }}
                     </span>
 
                 </div>
@@ -54,8 +51,11 @@
 
                     <div class="dropdown-header">
 
-                        <div class="dropdown-avatar">
-                            👤
+                        <div class="dropdown-avatar"
+                            data-avatar-color="{{ request.user.get_full_name|default:request.user.username|avatar_color }}">
+
+                            {{ request.user.get_full_name|default:request.user.username|initials }}
+
                         </div>
 
                         <div class="dropdown-user">
@@ -72,7 +72,9 @@
 
                     <hr>
 
-                    <a href="#">My Profile</a>
+                    <a href="#" id="myProfileBtn">
+                        My Profile
+                    </a>
                     <a href="#">Settings</a>
                     <a href="#">History</a>
                     <a href="#">Data Privacy</a>
@@ -294,6 +296,24 @@
         </aside>
 
     </main>
+
+    <!-- Profile Popup -->
+
+    <div id="profileOverlay" class="profile-overlay">
+
+        <div class="profile-modal">
+
+            <button id="closeProfile" class="close-profile">
+                ×
+            </button>
+
+            <div id="profileContent">
+
+            </div>
+
+        </div>
+
+    </div>
 
     <script src="{% static 'JS/index.js' %}"></script>
 

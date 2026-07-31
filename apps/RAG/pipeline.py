@@ -1,4 +1,4 @@
-from apps.RAG.preprocessing.cleaner import clean_text
+from apps.RAG.preprocessing.cleaner.clean import clean_text
 from apps.RAG.preprocessing.metadata import generate_metadata
 
 def process_document(text, file_path, file_type):
@@ -20,7 +20,8 @@ def process_document(text, file_path, file_type):
     ]
 
     if extension in supported_extensions:
-        cl_text = clean_text(text)
         metadata = generate_metadata(text, file_path, file_type)
+        cl_text = clean_text(text,file_type)
 
         print(metadata)
+        print(cl_text)
