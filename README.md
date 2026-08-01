@@ -151,7 +151,7 @@ python -m venv venv
 venv\Scripts\activate        # windows
 # source venv/bin/activate   # linux/mac
 
-pip install -r requirement.txt
+pip install -r requirements.txt
 ```
 
 Create the database:
