@@ -708,3 +708,67 @@ if (openSettingsLink && window.openSettingsModal) {
         window.openSettingsModal();
     });
 }
+
+/* ==========================
+   My Profile Modal (from dropdown)
+========================== */
+
+const openMyProfileLink = document.getElementById("openMyProfile");
+
+if (openMyProfileLink && window.openMyProfileModal) {
+    openMyProfileLink.addEventListener("click", function (e) {
+        e.preventDefault();
+        if (profileDropdown) {
+            profileDropdown.classList.remove("show");
+        }
+        window.openMyProfileModal();
+    });
+}
+
+/* ==========================
+   History Modal (from dropdown)
+========================== */
+
+const openHistoryLink = document.getElementById("openHistory");
+
+if (openHistoryLink && window.openHistoryModal) {
+    openHistoryLink.addEventListener("click", function (e) {
+        e.preventDefault();
+        if (profileDropdown) {
+            profileDropdown.classList.remove("show");
+        }
+        window.openHistoryModal();
+    });
+}
+
+/* ==========================
+   Data Privacy Modal (from dropdown)
+========================== */
+
+const openDataPrivacyLink = document.getElementById("openDataPrivacy");
+
+if (openDataPrivacyLink && window.openDataPrivacyModal) {
+    openDataPrivacyLink.addEventListener("click", function (e) {
+        e.preventDefault();
+        if (profileDropdown) {
+            profileDropdown.classList.remove("show");
+        }
+        window.openDataPrivacyModal();
+    });
+}
+
+/* ==========================
+   Help Modal (from dropdown)
+========================== */
+
+const openHelpLink = document.getElementById("openHelp");
+
+if (openHelpLink && window.openHelpModal) {
+    openHelpLink.addEventListener("click", function (e) {
+        e.preventDefault();
+        if (profileDropdown) {
+            profileDropdown.classList.remove("show");
+        }
+        window.openHelpModal();
+    });
+}
