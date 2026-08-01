@@ -24,3 +24,6 @@ langchain-text-splitters>=1.1.2
 
 # Embeding from chunk
 sentence-transformers >=5.6.1
+
+# FAISA to store Embeding
+faiss-cpu >=1.14.3
