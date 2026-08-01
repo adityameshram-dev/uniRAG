@@ -1,0 +1,179 @@
+<!-- Help Modal Fragment -->
+<div class="settings-overlay"
+     id="helpOverlay"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="helpTitle"
+     aria-hidden="true"
+     data-open="false">
+
+    <!-- Modal -->
+    <div class="settings-modal" id="helpModal">
+
+        <!-- Header -->
+        <div class="settings-header">
+            <div class="settings-header-text">
+                <h2 id="helpTitle">Help & Support</h2>
+                <p>Find answers and get support for UniRAG.</p>
+            </div>
+
+            <!-- Close modal -->
+            <button type="button"
+                    class="close-settings-btn"
+                    id="closeHelpBtn"
+                    aria-label="Close Help">
+                <span aria-hidden="true">&times;</span>
+            </button>
+        </div>
+
+        <!-- Body -->
+        <div class="settings-body">
+
+            <!-- Search Help -->
+            <section class="settings-section" aria-labelledby="helpSearchTitle">
+                <h3 id="helpSearchTitle">Search for Help</h3>
+                <div class="help-search-box">
+                    <input type="text"
+                           id="helpSearchInput"
+                           class="help-search-input"
+                           placeholder="Search help articles..."
+                           spellcheck="false"
+                           autocomplete="off">
+                    <button type="button" class="help-search-btn" id="helpSearchBtn">
+                        <span>🔍</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- FAQ Section -->
+            <section class="settings-section" aria-labelledby="faqTitle">
+
+                <h3 id="faqTitle">Frequently Asked Questions</h3>
+
+                <div class="faq-list" id="faqList">
+
+                    <!-- FAQ Item 1 -->
+                    <div class="faq-item">
+                        <button type="button" class="faq-question" aria-expanded="false">
+                            <span>How do I upload documents?</span>
+                            <span class="faq-icon">+</span>
+                        </button>
+                        <div class="faq-answer" hidden>
+                            <p>Click on any of the upload cards in the left panel (PDF, DOCX, Images, or Audio). You can also drag and drop files directly onto the upload area. Supported formats include PDF, DOCX, PNG, JPG, WEBP, WAV, MP3, and M4A.</p>
+                        </div>
+                    </div>
+
+                    <!-- FAQ Item 2 -->
+                    <div class="faq-item">
+                        <button type="button" class="faq-question" aria-expanded="false">
+                            <span>What file types are supported?</span>
+                            <span class="faq-icon">+</span>
+                        </button>
+                        <div class="faq-answer" hidden>
+                            <p>UniRAG supports PDF documents, Word documents (DOC/DOCX), images (PNG, JPG, JPEG, WEBP), and audio files (WAV, MP3, M4A, WEBM). Each file type is processed by a specialized extractor.</p>
+                        </div>
+                    </div>
+
+                    <!-- FAQ Item 3 -->
+                    <div class="faq-item">
+                        <button type="button" class="faq-question" aria-expanded="false">
+                            <span>How does the search work?</span>
+                            <span class="faq-icon">+</span>
+                        </button>
+                        <div class="faq-answer" hidden>
+                            <p>UniRAG uses semantic search powered by vector embeddings. When you ask a question, it retrieves the most relevant chunks from your uploaded documents, images (via OCR/captioning), and audio transcripts to generate a comprehensive answer.</p>
+                        </div>
+                    </div>
+
+                    <!-- FAQ Item 4 -->
+                    <div class="faq-item">
+                        <button type="button" class="faq-question" aria-expanded="false">
+                            <span>Is my data secure?</span>
+                            <span class="faq-icon">+</span>
+                        </button>
+                        <div class="faq-answer" hidden>
+                            <p>Yes, your data is stored securely and is only accessible to you. We do not share your uploaded files or search history with third parties. You can manage your data privacy preferences in the Data Privacy section.</p>
+                        </div>
+                    </div>
+
+                    <!-- FAQ Item 5 -->
+                    <div class="faq-item">
+                        <button type="button" class="faq-question" aria-expanded="false">
+                            <span>How do I delete my uploaded files?</span>
+                            <span class="faq-icon">+</span>
+                        </button>
+                        <div class="faq-answer" hidden>
+                            <p>You can remove individual files by clicking the X icon on the file card in the upload feed. To remove all files at once, use the "Delete My Data" option in the Data Privacy section.</p>
+                        </div>
+                    </div>
+
+                    <!-- FAQ Item 6 -->
+                    <div class="faq-item">
+                        <button type="button" class="faq-question" aria-expanded="false">
+                            <span>How to change the theme?</span>
+                            <span class="faq-icon">+</span>
+                        </button>
+                        <div class="faq-answer" hidden>
+                            <p>Go to Settings → Appearance → Theme. You can choose between Light, Dark, or System (follows your device's theme). Your preference is saved locally and persists across sessions.</p>
+                        </div>
+                    </div>
+
+                </div>
+
+            </section>
+
+            <!-- Contact Support -->
+            <section class="settings-section" aria-labelledby="contactTitle">
+
+                <h3 id="contactTitle">Contact Support</h3>
+
+                <div class="setting-row">
+                    <div>
+                        <h4>Email Support</h4>
+                        <p>Get help via email. We typically respond within 24 hours.</p>
+                    </div>
+
+                    <button type="button"
+                            class="setting-btn"
+                            data-action="contact-email">
+                        Contact
+                    </button>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <h4>Documentation</h4>
+                        <p>Read the full UniRAG documentation and guides.</p>
+                    </div>
+
+                    <button type="button"
+                            class="setting-btn"
+                            data-action="open-docs">
+                        View Docs
+                    </button>
+                </div>
+
+            </section>
+
+        </div>
+
+        <!-- Footer -->
+        <div class="settings-footer">
+
+            <button type="button"
+                    class="secondary-btn"
+                    id="cancelHelp">
+                Close
+            </button>
+
+            <button type="button"
+                    class="primary-btn"
+                    id="startTourBtn">
+                Start Tour
+            </button>
+
+        </div>
+
+    </div>
+
+</div>

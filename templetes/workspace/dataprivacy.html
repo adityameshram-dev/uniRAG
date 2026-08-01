@@ -1,0 +1,177 @@
+<!-- Data Privacy Modal Fragment -->
+<div class="settings-overlay"
+     id="dataprivacyOverlay"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="dataprivacyTitle"
+     aria-hidden="true"
+     data-open="false">
+
+    <!-- Modal -->
+    <div class="settings-modal" id="dataprivacyModal">
+
+        <!-- Header -->
+        <div class="settings-header">
+            <div class="settings-header-text">
+                <h2 id="dataprivacyTitle">Data Privacy</h2>
+                <p>Manage your data and privacy preferences.</p>
+            </div>
+
+            <!-- Close modal -->
+            <button type="button"
+                    class="close-settings-btn"
+                    id="closeDataPrivacyBtn"
+                    aria-label="Close Data Privacy">
+                <span aria-hidden="true">&times;</span>
+            </button>
+        </div>
+
+        <!-- Body -->
+        <div class="settings-body">
+
+            <!-- Data Sharing -->
+            <section class="settings-section" aria-labelledby="dataSharingTitle">
+
+                <h3 id="dataSharingTitle">Data Sharing</h3>
+
+                <!-- Analytics -->
+                <div class="setting-row">
+                    <div>
+                        <h4>Usage Analytics</h4>
+                        <p>Help us improve UniRAG by sharing anonymous usage data.</p>
+                    </div>
+
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="analyticsToggle" checked>
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+
+                <!-- Model Training -->
+                <div class="setting-row">
+                    <div>
+                        <h4>Model Training</h4>
+                        <p>Allow your data to be used for improving AI models.</p>
+                    </div>
+
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="trainingToggle">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+
+                <!-- Third-party Sharing -->
+                <div class="setting-row">
+                    <div>
+                        <h4>Third-party Sharing</h4>
+                        <p>Share data with trusted partners for research purposes.</p>
+                    </div>
+
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="thirdPartyToggle">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+
+            </section>
+
+            <!-- Your Data -->
+            <section class="settings-section" aria-labelledby="yourDataTitle">
+
+                <h3 id="yourDataTitle">Your Data</h3>
+
+                <!-- Download Data -->
+                <div class="setting-row">
+                    <div>
+                        <h4>Download My Data</h4>
+                        <p>Export all your data including files, searches, and preferences.</p>
+                    </div>
+
+                    <button type="button"
+                            class="setting-btn"
+                            data-action="download-data">
+                        Download
+                    </button>
+                </div>
+
+                <!-- Delete Data -->
+                <div class="setting-row">
+                    <div>
+                        <h4 class="danger-text">Delete My Data</h4>
+                        <p>Permanently remove all your uploaded files and activity logs.</p>
+                    </div>
+
+                    <button type="button"
+                            class="setting-btn danger-btn"
+                            data-action="delete-data">
+                        Delete
+                    </button>
+                </div>
+
+            </section>
+
+            <!-- Cookie Preferences -->
+            <section class="settings-section" aria-labelledby="cookieTitle">
+
+                <h3 id="cookieTitle">Cookie Preferences</h3>
+
+                <div class="setting-column">
+                    <span class="setting-title">Cookie Settings</span>
+
+                    <div class="cookie-list">
+                        <div class="cookie-row">
+                            <div>
+                                <h4>Essential Cookies</h4>
+                                <p>Required for basic functionality. Cannot be disabled.</p>
+                            </div>
+                            <span class="cookie-badge always">Always Active</span>
+                        </div>
+
+                        <div class="cookie-row">
+                            <div>
+                                <h4>Functional Cookies</h4>
+                                <p>Remember your preferences and settings.</p>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="functionalCookies" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+
+                        <div class="cookie-row">
+                            <div>
+                                <h4>Analytics Cookies</h4>
+                                <p>Help us understand how you use UniRAG.</p>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="analyticsCookies">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+            </section>
+
+        </div>
+
+        <!-- Footer -->
+        <div class="settings-footer">
+
+            <button type="button"
+                    class="secondary-btn"
+                    id="cancelDataPrivacy">
+                Cancel
+            </button>
+
+            <button type="button"
+                    class="primary-btn"
+                    id="saveDataPrivacy">
+                Save Preferences
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
