@@ -1,12 +1,3 @@
-/* =========================================================
-   SETTINGS MODAL — Settings Overlay & Modal
-   Centered popup, ChatGPT-style. Scoped to .settings-* so it
-   does not clash with the host page styles (index.css).
-   ========================================================= */
-
-/* ---------------------------------------------------------
-   1. Design tokens (scoped to the modal)
-   --------------------------------------------------------- */
 .settings-overlay {
     /* Tokens */
     --settings-bg: #ffffff;
@@ -22,35 +13,23 @@
     --settings-radius: 20px;
     --settings-ease: cubic-bezier(0.16, 1, 0.3, 1);
     --settings-fast: 0.2s var(--settings-ease);
-
-    /* Overlay position + full-screen */
     position: fixed;
     inset: 0;
     z-index: 9999;
-
-    /* Backdrop */
     background: rgba(0, 0, 0, 0.5);
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
-
-    /* Center the modal */
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 16px;
-
-    /* Hidden state */
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-
-    /* Fade transition */
     transition: opacity 0.28s var(--settings-ease),
         visibility 0.28s var(--settings-ease);
 }
 
-/* Dark theme applied to the whole document root (html).
-   The modal picks up these tokens via .settings-overlay. */
 :root.dark-theme {
     color-scheme: dark;
 }
@@ -68,21 +47,16 @@
     --settings-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
 }
 
-/* ---------------------------------------------------------
-   2. Shown state
-   --------------------------------------------------------- */
 .settings-overlay[data-open="true"] {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
 }
 
-/* Modal scale animation */
 .settings-overlay[data-open="true"] .settings-modal {
     transform: scale(1);
 }
 
-/* Closing state (JS adds this before hiding) */
 .settings-overlay.closing {
     opacity: 0;
     visibility: hidden;
@@ -93,9 +67,6 @@
     transform: scale(0.95);
 }
 
-/* ---------------------------------------------------------
-   3. Modal card
-   --------------------------------------------------------- */
 .settings-modal {
     width: min(720px, 100%);
     max-height: 88vh;
@@ -108,17 +79,12 @@
     border: 1px solid var(--settings-border);
     border-radius: var(--settings-radius);
     box-shadow: var(--settings-shadow);
-
-    /* Scale-down default so open/close animate smoothly */
     transform: scale(0.96);
     transition: transform 0.28s var(--settings-ease);
-
     font-family: "Segoe UI", "Inter", -apple-system, BlinkMacSystemFont,
         Roboto, Arial, sans-serif;
     font-size: 14px;
     line-height: 1.5;
-
-    /* Custom scrollbar (WebKit) */
     scrollbar-width: thin;
     scrollbar-color: #bdbdbd transparent;
 }
@@ -132,9 +98,6 @@
     border-radius: 20px;
 }
 
-/* ---------------------------------------------------------
-   4. Header
-   --------------------------------------------------------- */
 .settings-header {
     display: flex;
     justify-content: space-between;
@@ -184,9 +147,6 @@
     outline-offset: 2px;
 }
 
-/* ---------------------------------------------------------
-   5. Body + sections
-   --------------------------------------------------------- */
 .settings-body {
     padding: 26px 28px 6px;
 }
@@ -208,7 +168,6 @@
     color: var(--settings-text-dim);
 }
 
-/* Row (Account items) */
 .setting-row {
     display: flex;
     justify-content: space-between;
@@ -233,8 +192,6 @@
     font-size: 13px;
     color: var(--settings-text-dim);
 }
-
-/* Column (Appearance items) */
 .setting-column {
     margin-bottom: 24px;
 }
@@ -251,9 +208,6 @@
     color: var(--settings-text);
 }
 
-/* ---------------------------------------------------------
-   6. Buttons
-   --------------------------------------------------------- */
 .setting-btn {
     flex-shrink: 0;
     border: none;
@@ -294,9 +248,6 @@
     background: rgba(220, 38, 38, 0.18);
 }
 
-/* ---------------------------------------------------------
-   7. Theme radio cards
-   --------------------------------------------------------- */
 .radio-group {
     display: flex;
     gap: 12px;
@@ -308,16 +259,13 @@
     flex: 1 1 150px;
     cursor: pointer;
     user-select: none;
-
     border: 1px solid var(--settings-border);
     border-radius: 14px;
     padding: 16px 14px;
     background: var(--settings-surface);
-
     display: flex;
     align-items: center;
     justify-content: center;
-
     transition: border-color var(--settings-fast),
         background var(--settings-fast),
         transform var(--settings-fast),
@@ -345,7 +293,7 @@
 .radio-card:has(input:checked) {
     border: 2px solid var(--settings-primary);
     background: rgba(16, 163, 127, 0.08);
-    padding: 15px 13px; /* keep size identical when border grows */
+    padding: 15px 13px;
 }
 
 .radio-card:has(input:checked) span {
@@ -357,9 +305,6 @@
     outline-offset: 2px;
 }
 
-/* ---------------------------------------------------------
-   8. Font size select
-   --------------------------------------------------------- */
 .settings-select {
     width: 220px;
     padding: 10px 12px;
@@ -379,9 +324,6 @@
     box-shadow: 0 0 0 3px rgba(16, 163, 127, 0.2);
 }
 
-/* ---------------------------------------------------------
-   9. Accent color swatches
-   --------------------------------------------------------- */
 .accent-group {
     display: flex;
     gap: 16px;
@@ -413,14 +355,22 @@
     outline-offset: 2px;
 }
 
-.accent.blue   { background: #3b82f6; }
-.accent.green  { background: #10b981; }
-.accent.purple { background: #8b5cf6; }
-.accent.red    { background: #ef4444; }
+.accent.blue {
+    background: #3b82f6;
+}
 
-/* ---------------------------------------------------------
-   10. Footer
-   --------------------------------------------------------- */
+.accent.green {
+    background: #10b981;
+}
+
+.accent.purple {
+    background: #8b5cf6;
+}
+
+.accent.red {
+    background: #ef4444;
+}
+
 .settings-footer {
     display: flex;
     justify-content: flex-end;
@@ -470,12 +420,6 @@
     background: var(--settings-primary-hover);
 }
 
-/* =========================================================
-   11. Whole-site theme application
-   The host page (index.css) uses hard-coded colors. We
-   override the relevant selectors when the root has the
-   dark-theme class so the ENTIRE website switches theme.
-   ========================================================= */
 :root.dark-theme {
     --violet: #7c6fe0;
     --violet-dark: #8f7cf0;
@@ -641,10 +585,6 @@
     border-top-color: var(--line);
 }
 
-
-/* =========================================================
-   12. Responsive
-   ========================================================= */
 @media (max-width: 768px) {
     .settings-modal {
         width: 100%;
@@ -718,12 +658,11 @@
     }
 }
 
-/* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
+
     .settings-overlay,
     .settings-overlay .settings-modal,
     .settings-overlay.closing .settings-modal {
         transition: none;
     }
 }
-

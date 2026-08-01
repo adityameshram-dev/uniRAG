@@ -1,5 +1,4 @@
 {% load user_icon %}
-<!-- My Profile Modal Fragment -->
 <div class="settings-overlay"
      id="myprofileOverlay"
      role="dialog"
@@ -8,17 +7,14 @@
      aria-hidden="true"
      data-open="false">
 
-    <!-- Modal -->
     <div class="settings-modal" id="myprofileModal">
 
-        <!-- Header -->
         <div class="settings-header">
             <div class="settings-header-text">
                 <h2 id="myprofileTitle">My Profile</h2>
                 <p>View and manage your profile information.</p>
             </div>
 
-            <!-- Close modal -->
             <button type="button"
                     class="close-settings-btn"
                     id="closeMyProfileBtn"
@@ -27,10 +23,8 @@
             </button>
         </div>
 
-        <!-- Body -->
         <div class="settings-body">
 
-            <!-- Profile Avatar Section -->
             <section class="settings-section" aria-labelledby="profileAvatarTitle">
 
                 <h3 id="profileAvatarTitle">Profile Picture</h3>
@@ -53,12 +47,10 @@
 
             </section>
 
-            <!-- Personal Information -->
             <section class="settings-section" aria-labelledby="personalInfoTitle">
 
                 <h3 id="personalInfoTitle">Personal Information</h3>
 
-                <!-- Full Name -->
                 <div class="setting-row">
                     <div>
                         <h4>Full Name</h4>
@@ -72,7 +64,6 @@
                     </button>
                 </div>
 
-                <!-- Username -->
                 <div class="setting-row">
                     <div>
                         <h4>Username</h4>
@@ -86,7 +77,6 @@
                     </button>
                 </div>
 
-                <!-- Email -->
                 <div class="setting-row">
                     <div>
                         <h4>Email</h4>
@@ -102,12 +92,10 @@
 
             </section>
 
-            <!-- Account Preferences -->
             <section class="settings-section" aria-labelledby="preferencesTitle">
 
                 <h3 id="preferencesTitle">Preferences</h3>
 
-                <!-- Language -->
                 <div class="setting-column">
                     <label class="setting-title" for="profileLanguage">
                         Language
@@ -121,7 +109,6 @@
                     </select>
                 </div>
 
-                <!-- Timezone -->
                 <div class="setting-column">
                     <label class="setting-title" for="profileTimezone">
                         Timezone
@@ -138,7 +125,6 @@
 
         </div>
 
-        <!-- Footer -->
         <div class="settings-footer">
 
             <button type="button"

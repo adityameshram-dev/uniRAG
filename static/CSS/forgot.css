@@ -1,4 +1,3 @@
-/* ─── Forgot Password Page ─── */
 
 .forgot-container {
     position: relative;
@@ -160,8 +159,6 @@
     border-radius: 30px;
     border: 1px solid rgba(255, 255, 255, .45);
 }
-
-/* ─── Responsive ─── */
 
 @media (max-width: 540px) {
     .forgot-container {

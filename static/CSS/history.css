@@ -1,8 +1,3 @@
-/* =========================================================
-   HISTORY — Page-specific styles
-   ========================================================= */
-
-/* Filter chips */
 .history-filter-row {
     display: flex;
     flex-direction: column;
@@ -48,7 +43,6 @@
     outline-offset: 2px;
 }
 
-/* History list */
 .history-list {
     display: flex;
     flex-direction: column;
@@ -85,7 +79,6 @@
     opacity: 0.75;
 }
 
-/* History item */
 .history-item {
     display: flex;
     align-items: center;
@@ -155,7 +148,6 @@
     flex-shrink: 0;
 }
 
-/* Dark theme */
 :root.dark-theme .history-type-chip {
     background: var(--settings-surface);
     border-color: var(--settings-border);

@@ -330,7 +330,6 @@ body {
     transform: none;
 }
 
-/* Spinner */
 .spinner {
     width: 16px;
     height: 16px;
@@ -382,8 +381,6 @@ body {
     border-color: var(--good);
     background: #eafaf0;
 }
-
-/* Uploaded file card with remove icon */
 
 .upload-feed .feed-item {
     position: relative;
@@ -474,7 +471,6 @@ body {
     box-shadow: 0 6px 16px rgba(109, 91, 208, 0.08);
 }
 
-/* ---------------- center: chat ---------------- */
 .panel-center {
     display: flex;
     flex-direction: column;
@@ -525,7 +521,6 @@ body {
     font-style: normal;
 }
 
-/* ----- message bubbles (matches JS classes: .message .user-message / .bot-message .message-content) ----- */
 .message {
     display: flex;
     width: 100%;
@@ -992,12 +987,6 @@ body {
     user-select: none;
     transition: all .25s ease;
 }
-
-/* .profile-avatar:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 10px 22px rgba(37, 99, 235, .25);
-
-} */
 
 .avatar-text {
     color: white;

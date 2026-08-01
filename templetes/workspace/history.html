@@ -1,4 +1,3 @@
-<!-- History Modal Fragment -->
 <div class="settings-overlay"
      id="historyOverlay"
      role="dialog"
@@ -7,17 +6,14 @@
      aria-hidden="true"
      data-open="false">
 
-    <!-- Modal -->
     <div class="settings-modal" id="historyModal">
 
-        <!-- Header -->
         <div class="settings-header">
             <div class="settings-header-text">
                 <h2 id="historyTitle">History</h2>
                 <p>Review your past searches and interactions.</p>
             </div>
 
-            <!-- Close modal -->
             <button type="button"
                     class="close-settings-btn"
                     id="closeHistoryBtn"
@@ -26,16 +22,13 @@
             </button>
         </div>
 
-        <!-- Body -->
         <div class="settings-body">
 
-            <!-- Filters -->
             <section class="settings-section" aria-labelledby="historyFilterTitle">
 
                 <h3 id="historyFilterTitle">Filters</h3>
 
                 <div class="history-filter-row">
-                    <!-- Date Range -->
                     <div class="setting-column" style="margin-bottom: 12px;">
                         <label class="setting-title" for="historyDateRange">
                             Date Range
@@ -50,7 +43,6 @@
                         </select>
                     </div>
 
-                    <!-- Type Filter -->
                     <div class="setting-column" style="margin-bottom: 0;">
                         <span class="setting-title">Activity Type</span>
                         <div class="history-type-group">
@@ -76,13 +68,11 @@
 
             </section>
 
-            <!-- History List -->
             <section class="settings-section" aria-labelledby="historyListTitle">
 
                 <h3 id="historyListTitle">Activity Log</h3>
 
                 <div class="history-list" id="historyList">
-                    <!-- History items will be populated by JS -->
                     <div class="history-empty-state">
                         <p>No history items found.</p>
                         <p class="history-empty-hint">Your activity will appear here once you start using UniRAG.</p>
@@ -93,7 +83,6 @@
 
         </div>
 
-        <!-- Footer -->
         <div class="settings-footer">
 
             <button type="button"

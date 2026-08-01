@@ -1,8 +1,3 @@
-/* =========================================================
-   HELP — Page-specific styles
-   ========================================================= */
-
-/* Help Search Box */
 .help-search-box {
     display: flex;
     align-items: center;
@@ -63,7 +58,6 @@
     outline-offset: 2px;
 }
 
-/* FAQ Accordion */
 .faq-list {
     display: flex;
     flex-direction: column;
@@ -138,7 +132,6 @@
     margin: 0;
 }
 
-/* Dark theme */
 :root.dark-theme .help-search-box {
     background: var(--settings-surface);
     border-color: var(--settings-border);
@@ -161,7 +154,6 @@
     background: var(--settings-surface-hover);
 }
 
-/* Responsive */
 @media (max-width: 768px) {
     .faq-question {
         padding: 12px 14px;
