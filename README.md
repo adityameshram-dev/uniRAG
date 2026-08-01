@@ -43,65 +43,67 @@ This is my final year diploma project.
 
 ```
 uniRAG/
-├── .gitignore
-├── manage.py
-├── database.sql
-├── requirement.txt
-├── uniRAG/                     # Django project settings, urls
-│   ├── __init__.py
-│   ├── asgi.py
-│   ├── settings.py
-│   ├── urls.py
-│   └── wsgi.py
 ├── apps/
-│   ├── accounts/                # login, signup, logout
+│   ├── accounts/
+│   │   ├── migrations/
+│   │   ├── templatetags/
+│   │   │   ├── __init__.py
+│   │   │   └── user_icon.py
 │   │   ├── __init__.py
 │   │   ├── admin.py
 │   │   ├── apps.py
 │   │   ├── models.py
 │   │   ├── tests.py
 │   │   ├── urls.py
-│   │   ├── views.py
-│   │   └── migrations/
-│   │       └── __init__.py
-│   ├── documents/               # extractors (pdf, docx, image, audio)
+│   │   └── views.py
+│   │
+│   ├── documents/
+│   │   ├── extractors/
+│   │   │   ├── __init__.py
+│   │   │   ├── audio_extractor.py
+│   │   │   ├── detector.py
+│   │   │   ├── docx_extractor.py
+│   │   │   ├── image_extractor.py
+│   │   │   └── pdf_extractor.py
 │   │   ├── __init__.py
 │   │   ├── admin.py
 │   │   ├── apps.py
 │   │   ├── extractor.py
-│   │   ├── models.py
-│   │   └── extractors/
-│   │       ├── __init__.py
-│   │       ├── audio_extractor.py
-│   │       ├── detector.py
-│   │       ├── docx_extractor.py
-│   │       ├── image_extractor.py
-│   │       └── pdf_extractor.py
-│   ├── RAG/                     # RAG pipeline (in progress)
+│   │   └── models.py
+│   │
+│   ├── RAG/
+│   │   ├── chunking/
+│   │   │   ├── chunk_config.py
+│   │   │   └── chunk.py
+│   │   ├── embeddings/
+│   │   │   ├── embedding_model.py
+│   │   │   └── generator.py
+│   │   ├── preprocessing/
+│   │   │   ├── language.py
+│   │   │   ├── metadata.py
+│   │   │   └── cleaner/
+│   │   │       ├── __init__.py
+│   │   │       ├── audio.py
+│   │   │       ├── clean.py
+│   │   │       ├── common.py
+│   │   │       ├── docx.py
+│   │   │       ├── image.py
+│   │   │       └── pdf.py
+│   │   ├── vectorstore/
+│   │   │   ├── faiss_store.py
+│   │   │   ├── index.py
+│   │   │   └── search.py
 │   │   ├── __init__.py
 │   │   ├── admin.py
 │   │   ├── apps.py
 │   │   ├── models.py
 │   │   ├── pipeline.py
 │   │   ├── tests.py
-│   │   ├── views.py
-│   │   ├── chunking/
-│   │   │   ├── semantic.py
-│   │   │   └── token.py
-│   │   ├── embeddings/
-│   │   │   ├── generator.py
-│   │   │   └── models.py
-│   │   ├── migrations/
-│   │   │   └── __init__.py
-│   │   ├── preprocessing/
-│   │   │   ├── cleaner.py
-│   │   │   ├── language.py
-│   │   │   └── metadata.py
-│   │   └── vectorstore/
-│   │       ├── faiss_store.py
-│   │       ├── index.py
-│   │       └── search.py
-│   └── workspace/               # dashboard, upload, remove, done
+│   │   └── views.py
+│   │
+│   └── workspace/
+│       ├── services/
+│       │   └── upload_service.py
 │       ├── __init__.py
 │       ├── admin.py
 │       ├── apps.py
@@ -109,37 +111,49 @@ uniRAG/
 │       ├── models.py
 │       ├── tests.py
 │       ├── urls.py
-│       ├── views.py
-│       ├── migrations/
-│       │   └── __init__.py
-│       └── services/
-│           ├── __init__.py
-│           └── upload_service.py
+│       └── views.py
+│
 ├── media/
-├── static/                      # css, js, images
+│   └── uploads/
+│       └── 4/
+│
+├── static/
 │   ├── CSS/
-│   │   ├── auth.css
-│   │   ├── forgot.css
-│   │   └── index.css
 │   ├── Images/
-│   │   ├── cross.png
-│   │   ├── GitHub.png
-│   │   ├── Google.png
-│   │   ├── LinkedIn.png
-│   │   └── logo/
-│   │       ├── logo1.png
-│   │       └── logo2.png
 │   └── JS/
 │       ├── auth.js
+│       ├── dataprivacy.js
 │       ├── forgot.js
-│       └── index.js
-└── templetes/                   # html templates
-    ├── accounts/
-    │   ├── auth.html
-    │   └── forgot.html
-    └── workspace/
-        └── index.html
-```
+│       ├── help.js
+│       ├── history.js
+│       ├── index.js
+│       ├── myprofile.js
+│       └── settings.js
+│
+├── templetes/
+│   ├── accounts/
+│   │   ├── auth.html
+│   │   └── forgot.html
+│   └── workspace/
+│       ├── dataprivacy.html
+│       ├── help.html
+│       ├── history.html
+│       ├── index.html
+│       ├── myprofile.html
+│       └── settings.html
+│
+├── uniRAG/
+│   ├── __init__.py
+│   ├── asgi.py
+│   ├── settings.py
+│   ├── urls.py
+│   └── wsgi.py
+│
+├── database.sql
+├── manage.py
+├── README.md
+└── requirements.txt
+...
 
 ## Setup
 
