@@ -31,5 +31,5 @@ Thumbs.db
 # Logs
 *.log
 
-apps/RAG/vectorstore_data/*
-!apps/RAG/vectorstore_data/.gitkeep
+# Vector Store
+apps/RAG/vectorstore_data/
