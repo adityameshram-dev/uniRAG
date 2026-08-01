@@ -1,4 +1,7 @@
+import logging
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+logger = logging.getLogger(__name__)
 
 def createchunks(text,chunksize,chunkoverlap):
     splitter = RecursiveCharacterTextSplitter(
@@ -13,14 +16,5 @@ def createchunks(text,chunksize,chunkoverlap):
     )
     chunks = splitter.split_text(text)
 
-    print(f"\nTotal Chunks: {len(chunks)}\n")
-    printchunks(chunks)
+    logger.info("Total Chunks: %d", len(chunks))
     return chunks
-
-def printchunks(chunks):
-    for i, chunk in enumerate(chunks, start=1):
-        print("=" * 50)
-        print(f"Chunk {i}")
-        print("=" * 50)
-        print(chunk)
-        print()

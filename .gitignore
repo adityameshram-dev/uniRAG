@@ -30,3 +30,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Vector Store
+apps/RAG/vectorstore_data/

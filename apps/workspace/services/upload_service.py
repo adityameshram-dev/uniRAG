@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 ALLOWED_EXTENSIONS: dict[str, set[str]] = {
     "pdf": {".pdf"},
-    "docx": {".doc", ".docx"},
+    "docx": {".docx"},
     "image": {".png", ".jpg", ".jpeg", ".webp"},
     "audio": {".wav", ".mp3", ".m4a", ".webm"},
 }
@@ -36,16 +36,17 @@ class UploadService:
     ) -> dict[str, Any]:
         normalized_type = cls.validate_upload(uploaded_file, file_type)
 
-        destination, stored_name = cls.save_file(uploaded_file, request.user.id)
-
         uploaded_files = request.session.get("uploaded_files", [])
 
         for rec in uploaded_files:
             if (
-            rec["name"] == uploaded_file.name
-            and rec["type"] == normalized_type
-    ):
-              raise UploadValidationError("This file has already been uploaded.")
+                rec["name"] == uploaded_file.name
+                and rec["type"] == normalized_type
+            ):
+                raise UploadValidationError("This file has already been uploaded.")
+
+        destination, stored_name = cls.save_file(uploaded_file, request.user.id)
+
         record = cls.build_upload_record(
             original_name=uploaded_file.name,
             file_type=normalized_type,
