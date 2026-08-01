@@ -46,11 +46,7 @@ function updateStatistics() {
 }
 
 function addFeedItem(name, type, storedAs, status = "uploaded") {
-
-
-    // Prevent duplicate system messages only
     if (type === "system-error") {
-
         const existingMessage = uploadFeed.querySelector(
             '.feed-item[data-type="system-error"]'
         );
@@ -121,9 +117,7 @@ function updateAllFeedItemsStatus(newStatus) {
 }
 
 function attachDeleteEvent(deleteBtn) {
-
     deleteBtn.addEventListener("click", async function (e) {
-
         e.stopPropagation();
 
         const feedItem = this.closest(".feed-item");
@@ -160,21 +154,17 @@ function attachDeleteEvent(deleteBtn) {
                 feedItem.remove();
             } else {
                 console.error("Delete failed:", data.error);
-                // Still remove from UI as fallback
                 decrementStat(type);
                 updateStatistics();
                 feedItem.remove();
             }
         } catch (error) {
             console.error("Delete error:", error);
-            // Still remove from UI as fallback
             decrementStat(type);
             updateStatistics();
             feedItem.remove();
         }
-
     });
-
 }
 
 function decrementStat(type) {
@@ -198,7 +188,6 @@ document.querySelectorAll(".feed-delete").forEach(btn => {
     attachDeleteEvent(btn);
 });
 
-
 function removeInfoFeedItems() {
     const infoItems = uploadFeed.querySelectorAll('.feed-item[data-status="info"]');
     infoItems.forEach(item => item.remove());
@@ -221,7 +210,6 @@ async function processUpload(file, type) {
         });
         const data = await response.json();
         if (data.success) {
-            // Increase count according to uploaded type
             switch (type) {
                 case "pdf":
                     state.stats.pdfs++;
@@ -247,26 +235,17 @@ async function processUpload(file, type) {
     }
 }
 
-// Done button - start extraction for pending (uploaded) files only
 doneBtn.addEventListener("click", async function () {
-    // Guard 1: Prevent multiple clicks while extraction is already running
     if (state.isExtracting) return;
 
-    // Guard 2: Also prevent clicks if button is already disabled
     if (doneBtn.disabled) return;
 
-    // --- Immediate UI feedback on click ---
-    // Disable the button immediately to prevent duplicate clicks / double-clicks
     doneBtn.disabled = true;
-    // Change button text to "Processing..." as soon as user clicks
     doneBtnText.textContent = "Processing...";
-    // Show the spinner animation to indicate background work
     doneSpinner.classList.remove("hidden");
-    // Set the extraction-in-progress flag to prevent concurrent requests
     state.isExtracting = true;
 
     try {
-        // Send the extraction request to the backend
         const response = await fetch("/workspace/done/", {
             method: "POST",
             headers: {
@@ -276,13 +255,8 @@ doneBtn.addEventListener("click", async function () {
 
         const data = await response.json();
 
-        // --- Case 1: No new (pending) files to extract ---
-        // When `no_new_files` is True, all files have already been extracted.
-        // We display an informational message and restore the button to normal "Done" state.
         if (data.no_new_files) {
-            // Inform the user that there are no new files to extract
             addFeedItem("No new files to extract.", "ok", "", "info");
-            // Restore button to normal "Done" state (enabled)
             doneBtn.disabled = false;
             doneBtnText.textContent = "Done";
             doneSpinner.classList.add("hidden");
@@ -290,7 +264,6 @@ doneBtn.addEventListener("click", async function () {
             return;
         }
 
-        // Only now update UI - there are files to process
         doneBtn.disabled = true;
         doneBtnText.textContent = "Extracting...";
         doneSpinner.classList.remove("hidden");
@@ -298,24 +271,18 @@ doneBtn.addEventListener("click", async function () {
         const items = uploadFeed.querySelectorAll(".feed-item");
 
         for (const item of items) {
-
             if (item.dataset.status === "uploaded") {
-
                 item.dataset.status = "extracting";
-
             }
-
         }
 
         if (data.success && data.results) {
-            // Update feed items based on extraction results
             for (const result of data.results) {
                 if (result.status === "completed") {
                     const items = uploadFeed.querySelectorAll(".feed-item");
                     for (const item of items) {
                         const textEl = item.querySelector(".feed-text");
                         if (textEl && textEl.textContent.trim() === result.filename) {
-
                             item.classList.add("extracted");
                             break;
                         }
@@ -325,7 +292,6 @@ doneBtn.addEventListener("click", async function () {
                     for (const item of items) {
                         const textEl = item.querySelector(".feed-text");
                         if (textEl && textEl.textContent.trim() === result.filename) {
-
                             item.dataset.status = "error";
 
                             const statusEl = item.querySelector(".feed-status");
@@ -342,17 +308,11 @@ doneBtn.addEventListener("click", async function () {
                 }
             }
 
-
-
-
-
-            // Extraction completed successfully — restore button to "Done" state
             doneBtn.disabled = false;
             doneBtnText.textContent = "Done";
             doneSpinner.classList.add("hidden");
             state.isExtracting = false;
         } else {
-            // Extraction returned but had errors at the top level
             doneBtn.disabled = false;
             doneBtnText.textContent = "Done";
             doneSpinner.classList.add("hidden");
@@ -362,10 +322,8 @@ doneBtn.addEventListener("click", async function () {
             }
         }
     } catch (error) {
-        // --- Case 3: Network or unexpected error during extraction ---
         console.error("Done error:", error);
 
-        // Prevent duplicate extraction error message
         const existingError = uploadFeed.querySelector(
             '.feed-item[data-status="error"]'
         );
@@ -379,7 +337,6 @@ doneBtn.addEventListener("click", async function () {
             );
         }
 
-        // Restore button state
         doneBtn.disabled = false;
         doneBtnText.textContent = "Done";
         doneSpinner.classList.add("hidden");
@@ -490,9 +447,7 @@ function askQuestion(question) {
     if (!question.trim()) return;
     state.isProcessing = true;
     chatInput.disabled = true;
-    // User Message
     appendUserMessage(question);
-    // Typing Animation
     showTyping();
     setTimeout(() => {
         removeTyping();
@@ -554,7 +509,6 @@ function renderResults() {
         return;
     }
     let html = "";
-    /* Documents */
     if (
         state.currentTab === "all" ||
         state.currentTab === "document"
@@ -580,7 +534,6 @@ function renderResults() {
             `;
         });
     }
-    /* Images */
     if (
         state.currentTab === "all" ||
         state.currentTab === "image"
@@ -604,7 +557,6 @@ function renderResults() {
             `;
         });
     }
-    /* Audio */
     if (
         state.currentTab === "all" ||
         state.currentTab === "audio"
@@ -656,62 +608,39 @@ chatForm.addEventListener("submit", function (e) {
     sendBtn.classList.remove("active");
 });
 
-/* ==========================
-   Profile Dropdown
-========================== */
-
 const profileAvatar = document.getElementById("profileAvatar");
 const profileDropdown = document.getElementById("profileDropdown");
 if (profileAvatar && profileDropdown) {
-
     console.log("Profile dropdown loaded");
 
     profileAvatar.addEventListener("click", function (event) {
-
         console.log("Avatar clicked");
 
         event.stopPropagation();
 
         profileDropdown.classList.toggle("show");
-
     });
 
     document.addEventListener("click", function () {
-
         profileDropdown.classList.remove("show");
-
     });
 
     profileDropdown.addEventListener("click", function (event) {
-
         event.stopPropagation();
-
     });
-
 }
-
-/* ==========================
-   Settings Modal (from dropdown)
-   The modal itself lives in settings.html + settings.js.
-   We only need to wire the dropdown link here.
-========================== */
 
 const openSettingsLink = document.getElementById("openSettings");
 
 if (openSettingsLink && window.openSettingsModal) {
     openSettingsLink.addEventListener("click", function (e) {
         e.preventDefault();
-        // Close the dropdown, then open the centered modal
         if (profileDropdown) {
             profileDropdown.classList.remove("show");
         }
         window.openSettingsModal();
     });
 }
-
-/* ==========================
-   My Profile Modal (from dropdown)
-========================== */
 
 const openMyProfileLink = document.getElementById("openMyProfile");
 
@@ -725,10 +654,6 @@ if (openMyProfileLink && window.openMyProfileModal) {
     });
 }
 
-/* ==========================
-   History Modal (from dropdown)
-========================== */
-
 const openHistoryLink = document.getElementById("openHistory");
 
 if (openHistoryLink && window.openHistoryModal) {
@@ -741,10 +666,6 @@ if (openHistoryLink && window.openHistoryModal) {
     });
 }
 
-/* ==========================
-   Data Privacy Modal (from dropdown)
-========================== */
-
 const openDataPrivacyLink = document.getElementById("openDataPrivacy");
 
 if (openDataPrivacyLink && window.openDataPrivacyModal) {
@@ -756,10 +677,6 @@ if (openDataPrivacyLink && window.openDataPrivacyModal) {
         window.openDataPrivacyModal();
     });
 }
-
-/* ==========================
-   Help Modal (from dropdown)
-========================== */
 
 const openHelpLink = document.getElementById("openHelp");
 

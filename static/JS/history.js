@@ -1,16 +1,6 @@
-/* =========================================================
-   HISTORY MODAL
-   - Centered popup overlay (same pattern as Settings)
-   - Open from profile dropdown "History"
-   - Close: X button, Close, click backdrop, Escape
-   - Filter chips and history list
-   ========================================================= */
 "use strict";
 
 (function () {
-    /* -----------------------------------------------------
-       1. DOM references (null-safe)
-       ----------------------------------------------------- */
     const overlay = document.getElementById("historyOverlay");
     const closeBtn = document.getElementById("closeHistoryBtn");
     const cancelBtn = document.getElementById("cancelHistory");
@@ -18,14 +8,11 @@
     const historyList = document.getElementById("historyList");
     const profileDropdown = document.getElementById("profileDropdown");
 
-    // Filter elements
     const typeChips = document.querySelectorAll("#historyModal .history-type-chip");
     const dateRange = document.getElementById("historyDateRange");
 
-    // Element that had focus before the modal opened (for restore)
     let lastFocused = null;
 
-    // Sample history data (placeholder for future backend)
     const sampleHistory = [
         { type: "search", title: "Machine learning research papers", meta: "3 results found", time: "2 hours ago" },
         { type: "upload", title: "meeting_notes.docx", meta: "12 pages", time: "5 hours ago" },
@@ -37,14 +24,8 @@
         { type: "upload", title: "audio_recording.wav", meta: "45 MB", time: "1 week ago" },
     ];
 
-    /* -----------------------------------------------------
-       2. Guard: if overlay is missing, do nothing
-       ----------------------------------------------------- */
     if (!overlay) return;
 
-    /* -----------------------------------------------------
-       3. Open / Close with fade + scale animation
-       ----------------------------------------------------- */
     function openHistory() {
         lastFocused = document.activeElement;
 
@@ -60,7 +41,6 @@
 
         if (closeBtn) closeBtn.focus();
 
-        // Render history items on open
         renderHistory();
     }
 
@@ -91,25 +71,18 @@
         }
     }
 
-    /* -----------------------------------------------------
-       4. Render history items
-       ----------------------------------------------------- */
     function renderHistory() {
         if (!historyList) return;
 
         const selectedType = document.querySelector("#historyModal .history-type-chip.active")?.dataset.type || "all";
         const selectedRange = dateRange ? dateRange.value : "all";
 
-        // Filter by type
         let filtered = sampleHistory;
         if (selectedType !== "all") {
             filtered = sampleHistory.filter(function (item) {
                 return item.type === selectedType;
             });
         }
-
-        // Filter by date range (simplified for demo)
-        // In production, this would filter by actual dates
 
         if (filtered.length === 0) {
             historyList.innerHTML = `
@@ -145,13 +118,9 @@
         historyList.innerHTML = html;
     }
 
-    /* -----------------------------------------------------
-       5. Wire up close triggers
-       ----------------------------------------------------- */
     if (closeBtn) closeBtn.addEventListener("click", closeHistory);
     if (cancelBtn) cancelBtn.addEventListener("click", closeHistory);
 
-    // Clear history button
     if (clearBtn) {
         clearBtn.addEventListener("click", function () {
             if (confirm("Are you sure you want to clear all history? This action cannot be undone.")) {
@@ -167,23 +136,18 @@
         });
     }
 
-    // Clicking the dark backdrop closes the modal
     overlay.addEventListener("click", function (event) {
         if (event.target === overlay) {
             closeHistory();
         }
     });
 
-    // Escape key closes the modal
     document.addEventListener("keydown", function (event) {
         if (event.key === "Escape" && overlay.dataset.open === "true") {
             closeHistory();
         }
     });
 
-    /* -----------------------------------------------------
-       6. Filter chip interactions
-       ----------------------------------------------------- */
     typeChips.forEach(function (chip) {
         chip.addEventListener("click", function () {
             typeChips.forEach(function (c) {
@@ -198,17 +162,14 @@
         });
     });
 
-    // Date range change
     if (dateRange) {
         dateRange.addEventListener("change", function () {
             renderHistory();
         });
     }
 
-    /* -----------------------------------------------------
-       7. Expose open function globally
-       ----------------------------------------------------- */
     window.openHistoryModal = function () {
         openHistory();
     };
 })();
+

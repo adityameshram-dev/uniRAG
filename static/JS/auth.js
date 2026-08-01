@@ -25,7 +25,7 @@ function togglePanel(openSignup) {
 
     setTimeout(() => {
         isAnimating = false;
-    }, 650);   // 650 = CSS transition (.6s) se thoda zyada
+    }, 650);
 }
 
 registerBtn.addEventListener("click", () => {
@@ -85,7 +85,7 @@ loginForm.addEventListener("submit", function (event) {
     setLoading(loginSubmit, "Signing In...");
 
     setTimeout(() => {
-        loginForm.submit(); 
+        loginForm.submit();
     }, 700);
 });
 
@@ -172,3 +172,4 @@ window.addEventListener("load", () => {
         firstInput.focus();
     }
 });
+
