@@ -36,8 +36,6 @@ class UploadService:
     ) -> dict[str, Any]:
         normalized_type = cls.validate_upload(uploaded_file, file_type)
 
-        # Duplicate validation must happen BEFORE saving to disk
-        # to prevent orphaned files when the same file is uploaded twice.
         uploaded_files = request.session.get("uploaded_files", [])
 
         for rec in uploaded_files:
