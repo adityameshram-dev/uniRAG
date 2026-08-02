@@ -5,6 +5,8 @@ from .views import (
     upload,
     remove_file,
     done,
+    about,
+    myprofile,
     settings,
 )
 
@@ -13,5 +15,7 @@ urlpatterns = [
     path("upload/", upload, name="workspace_upload"),
     path("remove/", remove_file, name="workspace_remove"),
     path("done/", done, name="workspace_done"),
-    path("settings/",settings,name="settings"),
+    path("about/", about, name="about"),
+    path("myprofile/", myprofile, name="myprofile"),
+    path("settings/", settings, name="settings"),
 ]

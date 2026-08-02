@@ -80,13 +80,11 @@ DATABASES = {
         'ENGINE': 'django.db.backends.mysql',
         'NAME': 'uniRAG_DB',
         'USER': 'root',
-        'PASSWORD': 'root@2026',
+        'PASSWORD': 'Nobin#19sql',
         'HOST': 'localhost',
         'PORT': '3306',
     }
 }
-
-
 # Password validation
 # https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
 
