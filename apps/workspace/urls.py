@@ -7,6 +7,7 @@ from .views import (
     done,
     about,
     myprofile,
+    settings,
 )
 
 urlpatterns = [
@@ -16,4 +17,5 @@ urlpatterns = [
     path("done/", done, name="workspace_done"),
     path("about/", about, name="about"),
     path("myprofile/", myprofile, name="myprofile"),
+    path("settings/", settings, name="settings"),
 ]

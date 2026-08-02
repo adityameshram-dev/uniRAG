@@ -691,36 +691,20 @@ if (profileAvatar && profileDropdown) {
 }
 
 /* ==========================
-   My Profile Popup
+   Settings Modal (from dropdown)
+   The modal itself lives in settings.html + settings.js.
+   We only need to wire the dropdown link here.
 ========================== */
 
-const myProfileBtn = document.getElementById("myProfileBtn");
-const profileOverlay = document.getElementById("profileOverlay");
-const closeProfile = document.getElementById("closeProfile");
+const openSettingsLink = document.getElementById("openSettings");
 
-
-if (myProfileBtn && profileOverlay) {
-
-    myProfileBtn.addEventListener("click", function (e) {
-
+if (openSettingsLink && window.openSettingsModal) {
+    openSettingsLink.addEventListener("click", function (e) {
         e.preventDefault();
-
-        profileOverlay.classList.add("show");
-
-        profileDropdown.classList.remove("show");
-
+        // Close the dropdown, then open the centered modal
+        if (profileDropdown) {
+            profileDropdown.classList.remove("show");
+        }
+        window.openSettingsModal();
     });
-
-
-}
-
-
-if (closeProfile) {
-
-    closeProfile.addEventListener("click", function () {
-
-        profileOverlay.classList.remove("show");
-
-    });
-
 }

@@ -1,8 +1,7 @@
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
-from django.shortcuts import render
+from django.shortcuts import render, redirect
 from django.views.decorators.http import require_POST
-from django.contrib.auth.decorators import login_required
 from apps.workspace.exceptions import UploadSaveError, UploadValidationError
 from apps.workspace.services.upload_service import UploadService
 
@@ -62,7 +61,6 @@ def upload(request):
 @login_required
 @require_POST
 def remove_file(request):
-    """Remove an uploaded file from backend storage and session."""
     stored_name = request.POST.get("stored_name")
     if not stored_name:
         return JsonResponse({"success": False, "error": "No stored_name provided."}, status=400)
@@ -75,10 +73,10 @@ def remove_file(request):
 @login_required
 @require_POST
 def done(request):
-    """Start extraction for all remaining uploaded files."""
     payload = UploadService.process_done(request)
     status = 200 if payload["success"] else 400
     return JsonResponse(payload, status=status)
+
 
 @login_required
 def about(request):
@@ -88,3 +86,8 @@ def about(request):
 @login_required
 def myprofile(request):
     return render(request, "workspace/myprofile.html")
+
+
+@login_required
+def settings(request):
+    return redirect("workspace")
