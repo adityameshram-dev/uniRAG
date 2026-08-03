@@ -689,3 +689,10 @@ if (openHelpLink && window.openHelpModal) {
         window.openHelpModal();
     });
 }
+const openAboutBtn = document.getElementById("openAbout");
+if (openAboutBtn) {
+    openAboutBtn.addEventListener("click", function (e) {
+        e.preventDefault();
+        window.openAboutModal();
+    });
+}

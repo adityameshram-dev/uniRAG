@@ -1,494 +1,267 @@
-    {% load static %}
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>About — UniRAG</title>
-        <link rel="stylesheet" href="{% static 'CSS/about.css' %}">
-        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    </head>
-    <body>
+{% load static %}
+<div class="settings-overlay"
+     id="aboutOverlay"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="aboutTitle"
+     aria-hidden="true"
+     data-open="false">
 
-        <!-- Step 2: Top Navigation -->
-        <div class="about-nav">
-            <a href="{% url 'workspace' %}" class="back-link">&larr; Back to Workspace</a>
-        </div>
+    <div class="settings-modal about-modal" id="aboutModal">
 
-        <div class="about-container">
-
-      <!-- Hero Section -->
-<section class="about-hero">
-
-    <div class="hero-logo">
-        <img src="{% static 'Images/logo/logo8.png' %}"
-             alt="UniRAG Logo"
-             class="about-logo">
-    </div>
-
-    <div class="hero-content">
-
-        <h1 class="hero-title">
-            UniRAG
-        </h1>
-
-        <p class="hero-subtitle">
-            Universal Retrieval-Augmented Generation System
-        </p>
-
-        <span class="version-badge">
-            Version 1.0.0
-        </span>
-
-    </div>
-
-</section>
-
-       <!-- Step 4 : About UniRAG -->
-
-<section class="about-section">
-
-    <h2>About UniRAG</h2>
-
-    <div class="about-content">
-
-        <div class="about-card">
-            <h3>What is UniRAG?</h3>
-            <p>
-                UniRAG is an AI-powered Retrieval-Augmented Generation (RAG)
-                platform that enables users to search, understand and interact
-                with knowledge from multiple document formats through a single
-                intelligent workspace.
-            </p>
-        </div>
-
-        <div class="about-card">
-            <h3>Why was it built?</h3>
-            <p>
-                Information is often scattered across PDFs, images,
-                documents and audio files. UniRAG brings all of these
-                together into one searchable knowledge base, making
-                information easier to discover.
-            </p>
-        </div>
-
-        <div class="about-card">
-            <h3>How does it help?</h3>
-            <p>
-                Instead of simple keyword matching, UniRAG performs
-                semantic search and Retrieval-Augmented Generation (RAG)
-                to produce accurate, context-aware AI responses grounded
-                in your uploaded data.
-            </p>
-        </div>
-
-    </div>
-
-</section>
-<!-- Step 5 : Mission -->
-
-<section class="about-section mission-section">
-
-    <h2>Our Mission</h2>
-
-    <div class="mission-card">
-
-        <h3>Making AI Knowledge Retrieval Simple</h3>
-
-        <p>
-            Our mission is to make multimodal knowledge retrieval simple,
-            accurate, and accessible through AI. UniRAG enables users to
-            search, understand, and interact with information from multiple
-            file formats using Retrieval-Augmented Generation (RAG) and
-            semantic search.
-        </p>
-
-    </div>
-
-</section><!-- Step 6 : Why Choose UniRAG -->
-
-<section class="about-section">
-
-    <h2>Why Choose UniRAG</h2>
-
-    <div class="choose-grid">
-
-        <!-- Card 1 -->
-
-        <div class="choose-card">
-
-            <div class="choose-icon">
-
-                <svg xmlns="http://www.w3.org/2000/svg"
-                     width="24"
-                     height="24"
-                     viewBox="0 0 24 24"
-                     fill="none"
-                     stroke="currentColor"
-                     stroke-width="2"
-                     stroke-linecap="round"
-                     stroke-linejoin="round">
-
-                    <path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2"/>
-
-                    <rect x="14"
-                          y="2"
-                          width="8"
-                          height="8"
-                          rx="1"/>
-
-                </svg>
-
+        <div class="settings-header">
+            <div class="settings-header-text">
+                <h2 id="aboutTitle" class="visually-hidden">About UniRAG</h2>
             </div>
 
-            <h3>Unified Knowledge Platform</h3>
-
-            <p>
-                Access PDFs, images and audio from one intelligent
-                workspace without switching between multiple tools.
-            </p>
-
+            <button type="button"
+                    class="close-settings-btn"
+                    id="closeAboutBtn"
+                    aria-label="Close About">
+                <span aria-hidden="true">&times;</span>
+            </button>
         </div>
 
-
-        <!-- Card 2 -->
-
-        <div class="choose-card">
-
-            <div class="choose-icon">
-
-                <svg xmlns="http://www.w3.org/2000/svg"
-                     width="24"
-                     height="24"
-                     viewBox="0 0 24 24"
-                     fill="none"
-                     stroke="currentColor"
-                     stroke-width="2"
-                     stroke-linecap="round"
-                     stroke-linejoin="round">
-
-                    <path d="m21 21-4.34-4.34"/>
-
-                    <circle cx="11"
-                            cy="11"
-                            r="8"/>
-
-                </svg>
-
-            </div>
-
-            <h3>Semantic Retrieval</h3>
-
-            <p>
-                Search by meaning instead of keywords using AI-powered
-                semantic understanding for better results.
-            </p>
-
-        </div>
-
-
-        <!-- Card 3 -->
-
-        <div class="choose-card">
-
-            <div class="choose-icon">
-
-                <svg xmlns="http://www.w3.org/2000/svg"
-                     width="24"
-                     height="24"
-                     viewBox="0 0 24 24"
-                     fill="none"
-                     stroke="currentColor"
-                     stroke-width="2"
-                     stroke-linecap="round"
-                     stroke-linejoin="round">
-
-                    <path d="M12 18V5"/>
-                    <path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4"/>
-                    <path d="M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5"/>
-                    <path d="M17.997 5.125a4 4 0 0 1 2.526 5.77"/>
-                    <path d="M18 18a4 4 0 0 0 2-7.464"/>
-                    <path d="M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517"/>
-                    <path d="M6 18a4 4 0 0 1-2-7.464"/>
-                    <path d="M6.003 5.125a4 4 0 0 0-2.526 5.77"/>
-
-                </svg>
-
-            </div>
-
-            <h3>Grounded AI Responses</h3>
-
-            <p>
-                Generate accurate, context-aware answers using your uploaded
-                knowledge instead of assumptions.
-            </p>
-
-        </div>
-
-    </div>
-
-</section>
-         <!-- Step 7 : Core Features -->
-
-<section class="about-section">
-
-    <h2>Core Features</h2>
-
-    <div class="feature-grid">
-
-        <!-- PDF -->
-
-        <div class="feature-card">
-
-            <div class="feature-icon">
-
-                <svg xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round">
-
-                    <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/>
-                    <path d="M14 2v5a1 1 0 0 0 1 1h5"/>
-                    <path d="M10 9H8"/>
-                    <path d="M16 13H8"/>
-                    <path d="M16 17H8"/>
-
-                </svg>
-
-            </div>
-
-            <h3>PDF Understanding</h3>
-
-            <p>
-                Extracts, analyzes, and understands text from PDF documents
-                to make information searchable and AI-ready.
-            </p>
-
-        </div>
-
-        <!-- Image -->
-
-        <div class="feature-card">
-
-            <div class="feature-icon">
-
-                <svg xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round">
-
-                    <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
-                    <circle cx="9" cy="9" r="2"/>
-                    <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
-
-                </svg>
-
-            </div>
-
-            <h3>Image Analysis</h3>
-
-            <p>
-                Reads visual content and extracts embedded text using
-                intelligent image processing techniques.
-            </p>
-
-        </div>
-
-        <!-- Audio -->
-
-        <div class="feature-card">
-
-            <div class="feature-icon">
-
-                <svg xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round">
-
-                    <path d="M12 19v3"/>
-                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-                    <rect x="9" y="2" width="6" height="13" rx="3"/>
-
-                </svg>
-
-            </div>
-
-            <h3>Audio Processing</h3>
-
-            <p>
-                Converts speech into searchable text through automatic
-                speech recognition and transcription.
-            </p>
-
-        </div>
-
-        <!-- Semantic Search -->
-
-        <div class="feature-card">
-
-            <div class="feature-icon">
-
-                <svg xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round">
-
-                    <path d="m21 21-4.34-4.34"/>
-                    <circle cx="11" cy="11" r="8"/>
-
-                </svg>
-
-            </div>
-
-            <h3>Semantic Search</h3>
-
-            <p>
-                Understands the meaning behind your queries instead of
-                relying only on exact keyword matching.
-            </p>
-
-        </div>
-
-        <!-- AI Chat -->
-
-        <div class="feature-card">
-
-            <div class="feature-icon">
-
-                <svg xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round">
-
-                    <path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>
-                    <path d="M8 12h.01"/>
-                    <path d="M12 12h.01"/>
-                    <path d="M16 12h.01"/>
-
-                </svg>
-
-            </div>
-
-            <h3>AI-Powered Chat</h3>
-
-            <p>
-                Ask questions naturally and receive context-aware answers
-                generated from your uploaded knowledge.
-            </p>
-
-        </div>
-<!-- Fast Retrieval -->
-
-<div class="feature-card">
-
-    <div class="feature-icon">
-
-        <svg xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round">
-
-            <path d="M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z"/>
-
-        </svg>
-
-    </div>
-
-    <h3>Fast Retrieval</h3>
-
-    <p>
-        Quickly retrieves the most relevant information from your
-        documents with optimized AI search.
-    </p>
-
-</div>
-
-</section>
-
-<!-- Step 8 : How UniRAG Works -->
-
-<section class="about-section">
-
-    <h2>How UniRAG Works</h2>
-
-    <div class="workflow">
-
-        <div class="workflow-step">
-            <span class="workflow-num">1</span>
-            <span class="workflow-label">Upload Files</span>
-        </div>
-
-        <div class="workflow-arrow">↓</div>
-
-        <div class="workflow-step">
-            <span class="workflow-num">2</span>
-            <span class="workflow-label">Extract Content</span>
-        </div>
-
-        <div class="workflow-arrow">↓</div>
-
-        <div class="workflow-step">
-            <span class="workflow-num">3</span>
-            <span class="workflow-label">Build Search Index</span>
-        </div>
-
-        <div class="workflow-arrow">↓</div>
-
-        <div class="workflow-step">
-            <span class="workflow-num">4</span>
-            <span class="workflow-label">Retrieve Relevant Knowledge</span>
-        </div>
-
-        <div class="workflow-arrow">↓</div>
-
-        <div class="workflow-step">
-            <span class="workflow-num">5</span>
-            <span class="workflow-label">Generate AI Response</span>
-        </div>
-
-    </div>
-
-</section>
-<!-- Step 9 : Technology Stack -->
-
-<section class="about-section">
-
-    <h2>Technology Stack</h2>
-
-    <div class="tech-grid">
-
-        <span class="tech-tag">Python</span>
-        <span class="tech-tag">Django</span>
-        <span class="tech-tag">MySQL</span>
-        <span class="tech-tag">LangChain</span>
-        <span class="tech-tag">FAISS</span>
-        <span class="tech-tag">Transformers</span>
-        <span class="tech-tag">HTML5</span>
-        <span class="tech-tag">CSS3</span>
-        <span class="tech-tag">JavaScript</span>
-
-    </div>
-
-</section>
-            <!-- Step 9: Future Roadmap -->
+        <div class="settings-body about-body">
+
+            <!-- Hero Section -->
+            <section class="about-hero">
+                <div class="hero-logo">
+                    <img src="{% static 'Images/logo/logo8.png' %}"
+                         alt="UniRAG Logo"
+                         class="about-logo">
+                </div>
+                <div class="hero-content">
+                    <h1 class="hero-title">UniRAG</h1>
+                    <p class="hero-subtitle">Universal Retrieval-Augmented Generation System</p>
+                    <span class="version-badge">Version 1.0.0</span>
+                </div>
+            </section>
+
+            <!-- About UniRAG -->
+            <section class="about-section">
+                <h2>About UniRAG</h2>
+                <div class="about-content">
+                    <div class="about-card">
+                        <h3>What is UniRAG?</h3>
+                        <p>
+                            UniRAG is an AI-powered Retrieval-Augmented Generation (RAG)
+                            platform that enables users to search, understand and interact
+                            with knowledge from multiple document formats through a single
+                            intelligent workspace.
+                        </p>
+                    </div>
+                    <div class="about-card">
+                        <h3>Why was it built?</h3>
+                        <p>
+                            Information is often scattered across PDFs, images,
+                            documents and audio files. UniRAG brings all of these
+                            together into one searchable knowledge base, making
+                            information easier to discover.
+                        </p>
+                    </div>
+                    <div class="about-card">
+                        <h3>How does it help?</h3>
+                        <p>
+                            Instead of simple keyword matching, UniRAG performs
+                            semantic search and Retrieval-Augmented Generation (RAG)
+                            to produce accurate, context-aware AI responses grounded
+                            in your uploaded data.
+                        </p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Mission -->
+            <section class="about-section mission-section">
+                <h2>Our Mission</h2>
+                <div class="mission-card">
+                    <h3>Making AI Knowledge Retrieval Simple</h3>
+                    <p>
+                        Our mission is to make multimodal knowledge retrieval simple,
+                        accurate, and accessible through AI. UniRAG enables users to
+                        search, understand, and interact with information from multiple
+                        file formats using Retrieval-Augmented Generation (RAG) and
+                        semantic search.
+                    </p>
+                </div>
+            </section>
+
+            <!-- Why Choose UniRAG -->
+            <section class="about-section">
+                <h2>Why Choose UniRAG</h2>
+                <div class="choose-grid">
+
+                    <div class="choose-card">
+                        <div class="choose-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2"/>
+                                <rect x="14" y="2" width="8" height="8" rx="1"/>
+                            </svg>
+                        </div>
+                        <h3>Unified Knowledge Platform</h3>
+                        <p>Access PDFs, images and audio from one intelligent workspace without switching between multiple tools.</p>
+                    </div>
+
+                    <div class="choose-card">
+                        <div class="choose-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="m21 21-4.34-4.34"/>
+                                <circle cx="11" cy="11" r="8"/>
+                            </svg>
+                        </div>
+                        <h3>Semantic Retrieval</h3>
+                        <p>Search by meaning instead of keywords using AI-powered semantic understanding for better results.</p>
+                    </div>
+
+                    <div class="choose-card">
+                        <div class="choose-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 18V5"/>
+                                <path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4"/>
+                                <path d="M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5"/>
+                                <path d="M17.997 5.125a4 4 0 0 1 2.526 5.77"/>
+                                <path d="M18 18a4 4 0 0 0 2-7.464"/>
+                                <path d="M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517"/>
+                                <path d="M6 18a4 4 0 0 1-2-7.464"/>
+                                <path d="M6.003 5.125a4 4 0 0 0-2.526 5.77"/>
+                            </svg>
+                        </div>
+                        <h3>Grounded AI Responses</h3>
+                        <p>Generate accurate, context-aware answers using your uploaded knowledge instead of assumptions.</p>
+                    </div>
+
+                </div>
+            </section>
+
+            <!-- Core Features -->
+            <section class="about-section">
+                <h2>Core Features</h2>
+                <div class="feature-grid">
+
+                    <div class="feature-card">
+                        <div class="feature-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/>
+                                <path d="M14 2v5a1 1 0 0 0 1 1h5"/>
+                                <path d="M10 9H8"/>
+                                <path d="M16 13H8"/>
+                                <path d="M16 17H8"/>
+                            </svg>
+                        </div>
+                        <h3>PDF Understanding</h3>
+                        <p>Extracts, analyzes, and understands text from PDF documents to make information searchable and AI-ready.</p>
+                    </div>
+
+                    <div class="feature-card">
+                        <div class="feature-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
+                                <circle cx="9" cy="9" r="2"/>
+                                <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+                            </svg>
+                        </div>
+                        <h3>Image Analysis</h3>
+                        <p>Reads visual content and extracts embedded text using intelligent image processing techniques.</p>
+                    </div>
+
+                    <div class="feature-card">
+                        <div class="feature-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 19v3"/>
+                                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                                <rect x="9" y="2" width="6" height="13" rx="3"/>
+                            </svg>
+                        </div>
+                        <h3>Audio Processing</h3>
+                        <p>Converts speech into searchable text through automatic speech recognition and transcription.</p>
+                    </div>
+
+                    <div class="feature-card">
+                        <div class="feature-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="m21 21-4.34-4.34"/>
+                                <circle cx="11" cy="11" r="8"/>
+                            </svg>
+                        </div>
+                        <h3>Semantic Search</h3>
+                        <p>Understands the meaning behind your queries instead of relying only on exact keyword matching.</p>
+                    </div>
+
+                    <div class="feature-card">
+                        <div class="feature-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>
+                                <path d="M8 12h.01"/>
+                                <path d="M12 12h.01"/>
+                                <path d="M16 12h.01"/>
+                            </svg>
+                        </div>
+                        <h3>AI-Powered Chat</h3>
+                        <p>Ask questions naturally and receive context-aware answers generated from your uploaded knowledge.</p>
+                    </div>
+
+                    <div class="feature-card">
+                        <div class="feature-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z"/>
+                            </svg>
+                        </div>
+                        <h3>Fast Retrieval</h3>
+                        <p>Quickly retrieves the most relevant information from your documents with optimized AI search.</p>
+                    </div>
+
+                </div>
+            </section>
+
+            <!-- How UniRAG Works -->
+            <section class="about-section">
+                <h2>How UniRAG Works</h2>
+                <div class="workflow">
+                    <div class="workflow-step">
+                        <span class="workflow-num">1</span>
+                        <span class="workflow-label">Upload Files</span>
+                    </div>
+                    <div class="workflow-arrow">↓</div>
+                    <div class="workflow-step">
+                        <span class="workflow-num">2</span>
+                        <span class="workflow-label">Extract Content</span>
+                    </div>
+                    <div class="workflow-arrow">↓</div>
+                    <div class="workflow-step">
+                        <span class="workflow-num">3</span>
+                        <span class="workflow-label">Build Search Index</span>
+                    </div>
+                    <div class="workflow-arrow">↓</div>
+                    <div class="workflow-step">
+                        <span class="workflow-num">4</span>
+                        <span class="workflow-label">Retrieve Relevant Knowledge</span>
+                    </div>
+                    <div class="workflow-arrow">↓</div>
+                    <div class="workflow-step">
+                        <span class="workflow-num">5</span>
+                        <span class="workflow-label">Generate AI Response</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Technology Stack -->
+            <section class="about-section">
+                <h2>Technology Stack</h2>
+                <div class="tech-grid">
+                    <span class="tech-tag">Python</span>
+                    <span class="tech-tag">Django</span>
+                    <span class="tech-tag">MySQL</span>
+                    <span class="tech-tag">LangChain</span>
+                    <span class="tech-tag">FAISS</span>
+                    <span class="tech-tag">Transformers</span>
+                    <span class="tech-tag">HTML5</span>
+                    <span class="tech-tag">CSS3</span>
+                    <span class="tech-tag">JavaScript</span>
+                </div>
+            </section>
+
+            <!-- Future Roadmap -->
             <section class="about-section">
                 <h2>Future Roadmap</h2>
                 <ul class="roadmap-list">
@@ -501,94 +274,65 @@
                 </ul>
             </section>
 
-<!-- =========================
-     PROJECT INFORMATION
-========================= -->
+            <!-- Project Information -->
+            <section class="about-section">
+                <h2>Project Information</h2>
+                <div class="project-info">
+                    <div class="project-item">
+                        <span>Version</span>
+                        <strong>v1.0.0</strong>
+                    </div>
+                    <div class="project-item">
+                        <span>Status</span>
+                        <strong>Active Development</strong>
+                    </div>
+                    <div class="project-item">
+                        <span>Framework</span>
+                        <strong>Django</strong>
+                    </div>
+                    <div class="project-item">
+                        <span>License</span>
+                        <strong>MIT</strong>
+                    </div>
+                    <div class="project-item">
+                        <span>AI Engine</span>
+                        <strong>RAG Pipeline</strong>
+                    </div>
+                    <div class="project-item">
+                        <span>Maintained By</span>
+                        <strong>UniRAG Team</strong>
+                    </div>
+                </div>
+            </section>
 
-<section class="about-section">
+            <!-- Footer -->
+            <footer class="about-footer">
+                <div class="footer-logo">
+                    <img src="{% static 'Images/logo/logo8.png' %}" alt="UniRAG Logo">
+                    <h3>UniRAG</h3>
+                </div>
+                <p class="footer-text">Universal Retrieval-Augmented Generation System</p>
+                <p class="footer-description">
+                    Built with Django, Retrieval-Augmented Generation (RAG),
+                    Semantic Search and modern AI technologies to make
+                    knowledge retrieval intelligent, accurate and accessible.
+                </p>
+                <div class="footer-divider"></div>
+                <div class="footer-bottom">
+                    <span>Version 1.0.0</span>
+                    <span>•</span>
+                    <span>MIT License</span>
+                    <span>•</span>
+                    <span>© 2026 UniRAG</span>
+                </div>
+            </footer>
 
-    <h2>Project Information</h2>
-
-    <div class="project-info">
-
-        <div class="project-item">
-            <span>Version</span>
-            <strong>v1.0.0</strong>
         </div>
 
-        <div class="project-item">
-            <span>Status</span>
-            <strong>Active Development</strong>
-        </div>
-
-        <div class="project-item">
-            <span>Framework</span>
-            <strong>Django</strong>
-        </div>
-
-        <div class="project-item">
-            <span>License</span>
-            <strong>MIT</strong>
-        </div>
-
-        <div class="project-item">
-            <span>AI Engine</span>
-            <strong>RAG Pipeline</strong>
-        </div>
-
-        <div class="project-item">
-            <span>Maintained By</span>
-            <strong>UniRAG Team</strong>
+        <div class="settings-footer">
+            <button type="button" class="primary-btn" id="cancelAbout">Close</button>
         </div>
 
     </div>
 
-</section>
-
-
-<!-- =========================
-     FOOTER
-========================= -->
-
-<footer class="about-footer">
-
-    <div class="footer-logo">
-
-        <img src="{% static 'Images/logo/logo8.png' %}"
-             alt="UniRAG Logo">
-
-        <h3>UniRAG</h3>
-
-    </div>
-
-    <p class="footer-text">
-
-        Universal Retrieval-Augmented Generation System
-
-    </p>
-
-    <p class="footer-description">
-
-        Built with Django, Retrieval-Augmented Generation (RAG),
-        Semantic Search and modern AI technologies to make
-        knowledge retrieval intelligent, accurate and accessible.
-
-    </p>
-
-    <div class="footer-divider"></div>
-
-    <div class="footer-bottom">
-
-        <span>Version 1.0.0</span>
-
-        <span>•</span>
-
-        <span>MIT License</span>
-
-        <span>•</span>
-
-        <span>© 2026 UniRAG</span>
-
-    </div>
-
-</footer>
+</div>

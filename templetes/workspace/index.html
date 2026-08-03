@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="{% static 'CSS/history.css' %}">
     <link rel="stylesheet" href="{% static 'CSS/dataprivacy.css' %}">
     <link rel="stylesheet" href="{% static 'CSS/help.css' %}">
+    <link rel="stylesheet" href="{% static 'CSS/about.css' %}">
 
 </head>
 
@@ -78,7 +79,7 @@
 <a href="#" id="openSettings">Settings</a>
 <a href="#" id="openHistory">History</a>
 <a href="#" id="openDataPrivacy">Data Privacy</a>
-<a href="{% url 'about' %}">About</a>
+<a href="#" id="openAbout">About</a>
 <a href="#" id="openHelp">Help</a>
 
 <hr>
@@ -297,12 +298,14 @@
     {% include "workspace/history.html" %}
     {% include "workspace/dataprivacy.html" %}
     {% include "workspace/help.html" %}
+    {% include "workspace/about.html" %}
 
     <script src="{% static 'JS/settings.js' %}"></script>
     <script src="{% static 'JS/myprofile.js' %}"></script>
     <script src="{% static 'JS/history.js' %}"></script>
     <script src="{% static 'JS/dataprivacy.js' %}"></script>
     <script src="{% static 'JS/help.js' %}"></script>
+    <script src="{% static 'JS/about.js' %}"></script>
 
     <script src="{% static 'JS/index.js' %}"></script>
 
