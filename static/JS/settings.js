@@ -1,5 +1,6 @@
-"use strict";
+ "use strict";
 
+// Theme initialization – runs once on page load (independent of popup)
 (function () {
     try {
         var theme = localStorage.getItem('uniRAG_theme') || 'system';
@@ -11,98 +12,12 @@
 })();
 
 (function () {
-    const overlay = document.getElementById("settingsOverlay");
-    const closeBtn = document.getElementById("closeSettingsBtn");
-    const cancelBtn = document.getElementById("cancelSettings");
-    const saveBtn = document.getElementById("saveSettings");
-    const profileDropdown = document.getElementById("profileDropdown");
-
-    const themeLight = document.getElementById("themeLight");
-    const themeDark = document.getElementById("themeDark");
-    const themeSystem = document.getElementById("themeSystem");
-
-    const fontSizeSelect = document.getElementById("fontSize");
-    const accentButtons = document.querySelectorAll(".accent");
-
+    // Bind theme controls globally (they live in the settings fragment)
     const STORAGE_KEY = "uniRAG_theme";
-
-    let lastFocused = null;
-
-    if (!overlay) return;
-
-    function openSettings() {
-        lastFocused = document.activeElement;
-
-        overlay.dataset.open = "true";
-        overlay.classList.remove("closing");
-        overlay.setAttribute("aria-hidden", "false");
-
-        if (profileDropdown) {
-            profileDropdown.classList.remove("show");
-        }
-
-        document.body.style.overflow = "hidden";
-
-        if (closeBtn) closeBtn.focus();
-    }
-
-    function closeSettings() {
-        overlay.classList.add("closing");
-
-        const finishClose = function () {
-            if (!overlay.classList.contains("closing")) return;
-
-            overlay.dataset.open = "false";
-            overlay.classList.remove("closing");
-            overlay.setAttribute("aria-hidden", "true");
-            document.body.style.overflow = "";
-
-            if (lastFocused && typeof lastFocused.focus === "function") {
-                lastFocused.focus();
-            }
-        };
-
-        const prefersReduced =
-            window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-        if (prefersReduced) {
-            finishClose();
-        } else {
-            overlay.addEventListener("transitionend", finishClose, { once: true });
-            setTimeout(finishClose, 300);
-        }
-    }
-
-    if (closeBtn) closeBtn.addEventListener("click", closeSettings);
-    if (cancelBtn) cancelBtn.addEventListener("click", closeSettings);
-
-    if (saveBtn) {
-        saveBtn.addEventListener("click", function () {
-            closeSettings();
-        });
-    }
-
-    overlay.addEventListener("click", function (event) {
-        if (event.target === overlay) {
-            closeSettings();
-        }
-    });
-
-    document.addEventListener("keydown", function (event) {
-        if (event.key === "Escape" && overlay.dataset.open === "true") {
-            closeSettings();
-        }
-    });
-
-    window.openSettingsModal = function () {
-        openSettings();
-    };
-
     const darkMedia = window.matchMedia("(prefers-color-scheme: dark)");
 
     function applyTheme(theme) {
         const root = document.documentElement;
-
         if (theme === "dark") {
             root.classList.add("dark-theme");
         } else if (theme === "light") {
@@ -119,93 +34,190 @@
     function saveTheme(theme) {
         try {
             localStorage.setItem(STORAGE_KEY, theme);
-        } catch (error) {
-            console.warn("Unable to save theme to localStorage:", error);
+        } catch (e) {
+            console.warn("Unable to save theme:", e);
         }
     }
 
-    function loadTheme() {
-        let saved = null;
-        try {
-            saved = localStorage.getItem(STORAGE_KEY);
-        } catch (error) {
-            console.warn("Unable to read theme from localStorage:", error);
-        }
+    // Load saved theme and apply
+    (function loadTheme() {
+        var saved = null;
+        try { saved = localStorage.getItem(STORAGE_KEY); } catch (e) {}
+        applyTheme(saved || "system");
+    })();
 
-        const theme = saved || "system";
-        applyTheme(theme);
-
-        if (themeLight && themeDark && themeSystem) {
-            themeLight.checked = theme === "light";
-            themeDark.checked = theme === "dark";
-            themeSystem.checked = theme === "system";
-        }
-    }
-
-    function bindThemeControls() {
-        if (themeLight) {
-            themeLight.addEventListener("change", function () {
-                if (this.checked) {
-                    applyTheme("light");
-                    saveTheme("light");
-                }
-            });
-        }
-
-        if (themeDark) {
-            themeDark.addEventListener("change", function () {
-                if (this.checked) {
-                    applyTheme("dark");
-                    saveTheme("dark");
-                }
-            });
-        }
-
-        if (themeSystem) {
-            themeSystem.addEventListener("change", function () {
-                if (this.checked) {
-                    applyTheme("system");
-                    saveTheme("system");
-                }
-            });
-        }
-
-        if (darkMedia.addEventListener) {
-            darkMedia.addEventListener("change", function () {
-                let current = null;
-                try {
-                    current = localStorage.getItem(STORAGE_KEY);
-                } catch (error) {
-                    current = "system";
-                }
-                if (current === "system") {
-                    applyTheme("system");
-                }
-            });
-        }
-    }
-
-    function bindUiOnlyControls() {
-        if (fontSizeSelect) {
-            fontSizeSelect.addEventListener("change", function () {
-                console.log("Font size changed to:", this.value);
-            });
-        }
-
-        accentButtons.forEach(function (button) {
-            button.addEventListener("click", function () {
-                accentButtons.forEach(function (btn) {
-                    btn.classList.remove("active");
-                });
-                this.classList.add("active");
-
-                console.log("Accent color selected:", this.dataset.accent);
-            });
+    // Dark media change listener (for system theme)
+    if (darkMedia.addEventListener) {
+        darkMedia.addEventListener("change", function () {
+            var current = null;
+            try { current = localStorage.getItem(STORAGE_KEY); } catch (e) { current = "system"; }
+            if (current === "system") applyTheme("system");
         });
     }
 
-    loadTheme();
-    bindThemeControls();
-    bindUiOnlyControls();
+    // Register settings page module
+    if (!window.UniRAGPopupPages) window.UniRAGPopupPages = {};
+
+    window.UniRAGPopupPages.settings = {
+        init: function (container) {
+            // Theme radios
+            var themeLight = container.querySelector("#themeLight");
+            var themeDark = container.querySelector("#themeDark");
+            var themeSystem = container.querySelector("#themeSystem");
+            var fontSizeSelect = container.querySelector("#fontSize");
+            var accentButtons = container.querySelectorAll(".accent");
+            var saveBtn = container.querySelector("#saveSettings");
+            var cancelBtn = container.querySelector("#cancelSettings");
+            var banner = container.querySelector("#settingsSaveBanner");
+            var csrf = document.querySelector('meta[name="csrf-token"]')?.content || "";
+
+            // Selected accent data
+            var activeAccent = "blue";
+
+            // Load saved settings from backend
+            fetch("/workspace/api/settings/get/", {
+                headers: { "X-Requested-With": "XMLHttpRequest" }
+            })
+                .then(function (res) { return res.json(); })
+                .then(function (data) {
+                    if (data.success && data.settings) {
+                        var s = data.settings;
+                        if (themeLight && themeDark && themeSystem) {
+                            themeLight.checked = s.theme === "light";
+                            themeDark.checked = s.theme === "dark";
+                            themeSystem.checked = s.theme === "system";
+                        }
+                        if (fontSizeSelect && s.font_size) {
+                            fontSizeSelect.value = s.font_size;
+                        }
+                        if (s.accent_color && accentButtons.length) {
+                            activeAccent = s.accent_color;
+                            accentButtons.forEach(function (b) {
+                                b.classList.toggle("active", b.dataset.accent === s.accent_color);
+                            });
+                        }
+                    }
+                })
+                .catch(function (err) {
+                    console.error("Load settings error:", err);
+                });
+
+            function bindRadio(radio, theme) {
+                if (!radio) return;
+                radio.addEventListener("change", function () {
+                    if (this.checked) {
+                        applyTheme(theme);
+                        saveTheme(theme);
+                    }
+                });
+            }
+            bindRadio(themeLight, "light");
+            bindRadio(themeDark, "dark");
+            bindRadio(themeSystem, "system");
+
+            // Font size (local)
+            if (fontSizeSelect) {
+                fontSizeSelect.addEventListener("change", function () {
+                    try {
+                        localStorage.setItem("uniRAG_fontSize", this.value);
+                    } catch (e) {}
+                });
+            }
+
+            // Accent color
+            accentButtons.forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                    accentButtons.forEach(function (b) { b.classList.remove("active"); });
+                    this.classList.add("active");
+                    activeAccent = this.dataset.accent;
+                });
+            });
+
+            // Save button – persist to backend
+            if (saveBtn) {
+                saveBtn.addEventListener("click", function () {
+                    var theme = "system";
+                    if (themeDark && themeDark.checked) theme = "dark";
+                    else if (themeLight && themeLight.checked) theme = "light";
+
+                    var body = new URLSearchParams();
+                    body.append("theme", theme);
+                    body.append("font_size", fontSizeSelect ? fontSizeSelect.value : "medium");
+                    body.append("accent_color", activeAccent);
+
+                    fetch("/workspace/api/settings/save/", {
+                        method: "POST",
+                        headers: {
+                            "X-CSRFToken": csrf,
+                            "Content-Type": "application/x-www-form-urlencoded"
+                        },
+                        body: body.toString()
+                    })
+                        .then(function (res) { return res.json(); })
+                        .then(function (data) {
+                            if (data.success) {
+                                if (banner) banner.hidden = false;
+                                setTimeout(function () {
+                                    if (window.ProfilePopup && typeof window.ProfilePopup.close === "function") {
+                                        window.ProfilePopup.close();
+                                    }
+                                }, 600);
+                            } else {
+                                console.error("Save settings failed:", data.error);
+                            }
+                        })
+                        .catch(function (err) {
+                            console.error("Save settings error:", err);
+                        });
+                });
+            }
+
+            // Cancel button
+            if (cancelBtn) {
+                cancelBtn.addEventListener("click", function () {
+                    if (window.ProfilePopup && typeof window.ProfilePopup.close === "function") {
+                        window.ProfilePopup.close();
+                    }
+                });
+            }
+
+            // Action buttons: "Edit" buttons navigate to edit-profile popup
+            container.querySelectorAll("[data-action='edit-profile']").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                    if (window.ProfilePopup && typeof window.ProfilePopup.open === "function") {
+                        window.ProfilePopup.open("editprofile");
+                    }
+                });
+            });
+
+            // Delete account action
+            container.querySelectorAll("[data-action='delete-account']").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                    if (confirm("Are you sure you want to permanently delete your account? This action cannot be undone.")) {
+                        fetch("/workspace/api/profile/delete/", {
+                            method: "POST",
+                            headers: { "X-CSRFToken": csrf }
+                        })
+                            .then(function (res) { return res.json(); })
+                            .then(function (data) {
+                                if (data.success) {
+                                    window.location.href = "/logout/";
+                                } else {
+                                    alert(data.error || "Failed to delete account.");
+                                }
+                            })
+                            .catch(function (err) {
+                                console.error("Delete account error:", err);
+                                alert("An unexpected error occurred.");
+                            });
+                    }
+                });
+            });
+        },
+
+        destroy: function () {
+            // No persistent listeners to clean up (everything is inside the container)
+        }
+    };
 })();
 

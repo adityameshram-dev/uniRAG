@@ -1,114 +1,124 @@
 "use strict";
+
 (function () {
-    const overlay = document.getElementById("dataprivacyOverlay");
-    const closeBtn = document.getElementById("closeDataPrivacyBtn");
-    const cancelBtn = document.getElementById("cancelDataPrivacy");
-    const saveBtn = document.getElementById("saveDataPrivacy");
-    const profileDropdown = document.getElementById("profileDropdown");
-    const analyticsToggle = document.getElementById("analyticsToggle");
-    const trainingToggle = document.getElementById("trainingToggle");
-    const thirdPartyToggle = document.getElementById("thirdPartyToggle");
-    const functionalCookies = document.getElementById("functionalCookies");
-    const analyticsCookies = document.getElementById("analyticsCookies");
-    const downloadBtn = document.querySelector("#dataprivacyModal .setting-btn[data-action='download-data']");
-    const deleteBtn = document.querySelector("#dataprivacyModal .setting-btn[data-action='delete-data']");
-    const STORAGE_KEY = "uniRAG_privacy";
-    let lastFocused = null;
-    if (!overlay) return;
-    function openDataPrivacy() {
-        lastFocused = document.activeElement;
-        overlay.dataset.open = "true";
-        overlay.classList.remove("closing");
-        overlay.setAttribute("aria-hidden", "false");
-        if (profileDropdown) {
-            profileDropdown.classList.remove("show");
-        }
-        document.body.style.overflow = "hidden";
-        if (closeBtn) closeBtn.focus();
-    }
-    function closeDataPrivacy() {
-        overlay.classList.add("closing");
-        const finishClose = function () {
-            if (!overlay.classList.contains("closing")) return;
-            overlay.dataset.open = "false";
-            overlay.classList.remove("closing");
-            overlay.setAttribute("aria-hidden", "true");
-            document.body.style.overflow = "";
-            if (lastFocused && typeof lastFocused.focus === "function") {
-                lastFocused.focus();
-            }
+    if (!window.UniRAGPopupPages) window.UniRAGPopupPages = {};
+
+    function loadToggles(container, prefs) {
+        var map = {
+            analyticsToggle: "analytics",
+            trainingToggle: "training",
+            thirdPartyToggle: "thirdParty",
+            functionalCookies: "functionalCookies",
+            analyticsCookies: "analyticsCookies"
         };
-        const prefersReduced =
-            window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        if (prefersReduced) {
-            finishClose();
-        } else {
-            overlay.addEventListener("transitionend", finishClose, { once: true });
-            setTimeout(finishClose, 300);
-        }
-    }
-    if (closeBtn) closeBtn.addEventListener("click", closeDataPrivacy);
-    if (cancelBtn) cancelBtn.addEventListener("click", closeDataPrivacy);
-    if (saveBtn) {
-        saveBtn.addEventListener("click", function () {
-            savePrivacyPreferences();
-            closeDataPrivacy();
-        });
-    }
-    overlay.addEventListener("click", function (event) {
-        if (event.target === overlay) {
-            closeDataPrivacy();
-        }
-    });
-    document.addEventListener("keydown", function (event) {
-        if (event.key === "Escape" && overlay.dataset.open === "true") {
-            closeDataPrivacy();
-        }
-    });
-    function loadPrivacyPreferences() {
-        try {
-            const saved = localStorage.getItem(STORAGE_KEY);
-            if (saved) {
-                const prefs = JSON.parse(saved);
-                if (analyticsToggle) analyticsToggle.checked = prefs.analytics !== false;
-                if (trainingToggle) trainingToggle.checked = prefs.training === true;
-                if (thirdPartyToggle) thirdPartyToggle.checked = prefs.thirdParty === true;
-                if (functionalCookies) functionalCookies.checked = prefs.functionalCookies !== false;
-                if (analyticsCookies) analyticsCookies.checked = prefs.analyticsCookies === true;
-            }
-        } catch (e) {
-            console.warn("Unable to load privacy preferences:", e);
-        }
-    }
-    function savePrivacyPreferences() {
-        try {
-            const prefs = {
-                analytics: analyticsToggle ? analyticsToggle.checked : true,
-                training: trainingToggle ? trainingToggle.checked : false,
-                thirdParty: thirdPartyToggle ? thirdPartyToggle.checked : false,
-                functionalCookies: functionalCookies ? functionalCookies.checked : true,
-                analyticsCookies: analyticsCookies ? analyticsCookies.checked : false,
-            };
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
-            console.log("Privacy preferences saved:", prefs);
-        } catch (e) {
-            console.warn("Unable to save privacy preferences:", e);
-        }
-    }
-    if (downloadBtn) {
-        downloadBtn.addEventListener("click", function () {
-            console.log("Download data requested");
-        });
-    }
-    if (deleteBtn) {
-        deleteBtn.addEventListener("click", function () {
-            if (confirm("Are you sure you want to permanently delete all your data? This action cannot be undone.")) {
-                console.log("Delete data requested");
+        Object.keys(map).forEach(function (id) {
+            var el = container.querySelector("#" + id);
+            if (el) {
+                el.checked = prefs[map[id]] !== false;
             }
         });
     }
-    loadPrivacyPreferences();
-    window.openDataPrivacyModal = function () {
-        openDataPrivacy();
+
+    function collectToggles(container) {
+        var map = {
+            analyticsToggle: "analytics",
+            trainingToggle: "training",
+            thirdPartyToggle: "thirdParty",
+            functionalCookies: "functionalCookies",
+            analyticsCookies: "analyticsCookies"
+        };
+        var prefs = {};
+        Object.keys(map).forEach(function (id) {
+            var el = container.querySelector("#" + id);
+            prefs[map[id]] = el ? el.checked : true;
+        });
+        return prefs;
+    }
+
+    window.UniRAGPopupPages.dataprivacy = {
+        init: function (container) {
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.content || "";
+            const saveBtn = container.querySelector("#saveDataPrivacy");
+            const downloadBtn = container.querySelector("[data-action='download-data']");
+            const deleteBtn = container.querySelector("[data-action='delete-data']");
+
+            // Load saved preferences from backend
+            fetch("/workspace/api/privacy/get/", {
+                headers: { "X-Requested-With": "XMLHttpRequest" }
+            })
+                .then(function (res) { return res.json(); })
+                .then(function (data) {
+                    if (data.success && data.privacy) {
+                        loadToggles(container, data.privacy);
+                    }
+                })
+                .catch(function (err) {
+                    console.error("Load privacy error:", err);
+                });
+
+            if (saveBtn) {
+                saveBtn.addEventListener("click", function () {
+                    const prefs = collectToggles(container);
+                    const body = new URLSearchParams();
+                    Object.keys(prefs).forEach(function (key) {
+                        body.append(key, prefs[key] ? "1" : "0");
+                    });
+
+                    fetch("/workspace/api/privacy/save/", {
+                        method: "POST",
+                        headers: {
+                            "X-CSRFToken": csrf,
+                            "Content-Type": "application/x-www-form-urlencoded"
+                        },
+                        body: body.toString()
+                    })
+                        .then(function (res) { return res.json(); })
+                        .then(function (data) {
+                            if (data.success) {
+                                if (window.ProfilePopup && typeof window.ProfilePopup.close === "function") {
+                                    window.ProfilePopup.close();
+                                }
+                            } else {
+                                console.error("Save privacy failed:", data.error);
+                            }
+                        })
+                        .catch(function (err) {
+                            console.error("Save privacy error:", err);
+                        });
+                });
+            }
+
+            if (downloadBtn) {
+                downloadBtn.addEventListener("click", function () {
+                    window.location.href = "/workspace/api/data/download/";
+                });
+            }
+
+            if (deleteBtn) {
+                deleteBtn.addEventListener("click", function () {
+                    if (confirm("Are you sure you want to permanently delete all your data? This action cannot be undone.")) {
+                        fetch("/workspace/api/data/delete/", {
+                            method: "POST",
+                            headers: { "X-CSRFToken": csrf }
+                        })
+                            .then(function (res) { return res.json(); })
+                            .then(function (data) {
+                                if (data.success) {
+                                    if (window.ProfilePopup && typeof window.ProfilePopup.close === "function") {
+                                        window.ProfilePopup.close();
+                                    }
+                                }
+                            })
+                            .catch(function (err) {
+                                console.error("Delete data error:", err);
+                            });
+                    }
+                });
+            }
+        },
+
+        destroy: function () {
+            // No persistent listeners to clean up
+        }
     };
 })();

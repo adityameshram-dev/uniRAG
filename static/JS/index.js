@@ -1,4 +1,4 @@
-"use strict";
+  "use strict";
 const csrftoken = document.querySelector('meta[name="csrf-token"]')?.content || "";
 const state = {
     currentTab: "all",
@@ -611,11 +611,7 @@ chatForm.addEventListener("submit", function (e) {
 const profileAvatar = document.getElementById("profileAvatar");
 const profileDropdown = document.getElementById("profileDropdown");
 if (profileAvatar && profileDropdown) {
-    console.log("Profile dropdown loaded");
-
     profileAvatar.addEventListener("click", function (event) {
-        console.log("Avatar clicked");
-
         event.stopPropagation();
 
         profileDropdown.classList.toggle("show");
@@ -630,62 +626,225 @@ if (profileAvatar && profileDropdown) {
     });
 }
 
-const openSettingsLink = document.getElementById("openSettings");
+/* ------------------------------------------------------------------
+ * Shared Profile Popup controller
+ * Loads popup fragments dynamically into #profileContent via fetch().
+ * Handles open/close, back arrow, overlay click, Escape, focus restore,
+ * per-page init/destroy lifecycle, and cleanup (no duplicate listeners).
+ * ------------------------------------------------------------------ */
+const ProfilePopup = (() => {
+    const overlay = document.getElementById("profileOverlay");
+    const content = document.getElementById("profileContent");
+    const dropdown = document.getElementById("profileDropdown");
 
-if (openSettingsLink && window.openSettingsModal) {
-    openSettingsLink.addEventListener("click", function (e) {
-        e.preventDefault();
-        if (profileDropdown) {
-            profileDropdown.classList.remove("show");
+    let currentPage = null;
+    let lastFocused = null;
+    let requestToken = 0;
+
+    if (!overlay || !content) {
+        return { open: () => {}, close: () => {} };
+    }
+
+    function open(pageName) {
+        if (!pageName) return;
+
+        if (dropdown) dropdown.classList.remove("show");
+
+        lastFocused = document.activeElement;
+        requestToken += 1;
+        const token = requestToken;
+
+        overlay.dataset.open = "true";
+        overlay.classList.remove("closing");
+        overlay.setAttribute("aria-hidden", "false");
+        document.body.style.overflow = "hidden";
+
+        content.innerHTML = `
+            <div class="settings-modal-content">
+                <div class="settings-header">
+                    <div class="settings-header-text">
+                        <h2>Loading</h2>
+                        <p>Please wait…</p>
+                    </div>
+                </div>
+                <div class="settings-body popup-loading">
+                    <div class="popup-spinner"></div>
+                </div>
+            </div>
+        `;
+
+        fetch(`/workspace/page/${encodeURIComponent(pageName)}/`, {
+            headers: { "X-Requested-With": "XMLHttpRequest" }
+        })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error(`Failed to load ${pageName} (${response.status})`);
+                }
+                return response.text();
+            })
+            .then(html => {
+                if (token !== requestToken) return;
+
+                content.innerHTML = html;
+                currentPage = pageName;
+
+                applyAvatarColors();
+
+                const module = window.UniRAGPopupPages && window.UniRAGPopupPages[pageName];
+                if (module && typeof module.init === "function") {
+                    module.init(content);
+                }
+
+                const body = content.querySelector(".settings-body");
+                if (body) body.scrollTop = 0;
+
+                const back = content.querySelector("[data-popup-back]");
+                if (back && typeof back.focus === "function") {
+                    back.focus();
+                }
+            })
+            .catch(error => {
+                if (token !== requestToken) return;
+
+                console.error("Profile popup error:", error);
+                content.innerHTML = `
+                    <div class="settings-modal-content">
+                        <div class="settings-header">
+                            <div class="settings-header-text">
+                                <h2>Something went wrong</h2>
+                                <p>This page could not be loaded.</p>
+                            </div>
+                            <button type="button" class="back-settings-btn" data-popup-back aria-label="Back">
+                                <span aria-hidden="true">←</span>
+                            </button>
+                        </div>
+                        <div class="settings-body">
+                            <p class="popup-error-text">Please close and try again.</p>
+                        </div>
+                        <div class="settings-footer">
+                            <button type="button" class="secondary-btn" data-popup-back>Close</button>
+                        </div>
+                    </div>
+                `;
+            });
+    }
+
+    function finishClose() {
+        overlay.dataset.open = "false";
+        overlay.classList.remove("closing");
+        overlay.setAttribute("aria-hidden", "true");
+        document.body.style.overflow = "";
+        content.innerHTML = "";
+
+        if (lastFocused && typeof lastFocused.focus === "function") {
+            lastFocused.focus();
         }
-        window.openSettingsModal();
-    });
-}
+    }
 
-const openMyProfileLink = document.getElementById("openMyProfile");
-
-if (openMyProfileLink && window.openMyProfileModal) {
-    openMyProfileLink.addEventListener("click", function (e) {
-        e.preventDefault();
-        if (profileDropdown) {
-            profileDropdown.classList.remove("show");
+    function close() {
+        if (currentPage) {
+            const module = window.UniRAGPopupPages && window.UniRAGPopupPages[currentPage];
+            if (module && typeof module.destroy === "function") {
+                module.destroy();
+            }
+            currentPage = null;
         }
-        window.openMyProfileModal();
-    });
-}
 
-const openHistoryLink = document.getElementById("openHistory");
+        requestToken += 1;
+        overlay.classList.add("closing");
 
-if (openHistoryLink && window.openHistoryModal) {
-    openHistoryLink.addEventListener("click", function (e) {
-        e.preventDefault();
-        if (profileDropdown) {
-            profileDropdown.classList.remove("show");
+        const prefersReduced =
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+        if (prefersReduced) {
+            finishClose();
+        } else {
+            overlay.addEventListener("transitionend", finishClose, { once: true });
+            setTimeout(finishClose, 300);
         }
-        window.openHistoryModal();
-    });
-}
+    }
 
-const openDataPrivacyLink = document.getElementById("openDataPrivacy");
-
-if (openDataPrivacyLink && window.openDataPrivacyModal) {
-    openDataPrivacyLink.addEventListener("click", function (e) {
-        e.preventDefault();
-        if (profileDropdown) {
-            profileDropdown.classList.remove("show");
+    // Back button (delegated so it works for any fragment, including errors)
+    content.addEventListener("click", function (event) {
+        const back = event.target.closest("[data-popup-back]");
+        if (back) {
+            event.preventDefault();
+            close();
         }
-        window.openDataPrivacyModal();
     });
-}
 
-const openHelpLink = document.getElementById("openHelp");
-
-if (openHelpLink && window.openHelpModal) {
-    openHelpLink.addEventListener("click", function (e) {
-        e.preventDefault();
-        if (profileDropdown) {
-            profileDropdown.classList.remove("show");
+    // Click on the dark backdrop closes the popup
+    overlay.addEventListener("click", function (event) {
+        if (event.target === overlay) {
+            close();
         }
-        window.openHelpModal();
     });
-}
+
+    // Escape closes the popup
+    document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && overlay.dataset.open === "true") {
+            close();
+        }
+    });
+
+    return { open, close };
+})();
+
+// Expose so popup page modules can navigate between pages
+window.ProfilePopup = ProfilePopup;
+
+// Wire the profile dropdown items to the shared popup
+const popupLinks = {
+    openMyProfile: "myprofile",
+    openSettings: "settings",
+    openHistory: "history",
+    openDataPrivacy: "dataprivacy",
+    openAbout: "about",
+    openHelp: "help"
+};
+
+Object.keys(popupLinks).forEach(function (id) {
+    const link = document.getElementById(id);
+    if (link) {
+        link.addEventListener("click", function (event) {
+            event.preventDefault();
+            ProfilePopup.open(popupLinks[id]);
+        });
+    }
+});
+
+// Refresh dashboard profile info when the user updates it in the popup
+document.addEventListener("unirag:profile-updated", function () {
+    fetch("/workspace/api/profile/", {
+        headers: { "X-Requested-With": "XMLHttpRequest" }
+    })
+        .then(function (res) { return res.json(); })
+        .then(function (data) {
+            if (!data.success || !data.profile) return;
+
+            const profile = data.profile;
+            const fullName = profile.full_name || profile.username || "";
+            const initials = fullName
+                .split(" ")
+                .filter(Boolean)
+                .slice(0, 2)
+                .map(function (w) { return w[0].toUpperCase(); })
+                .join("") || (profile.username || "").slice(0, 1).toUpperCase();
+
+            // Update topbar avatar
+            const avatar = document.getElementById("profileAvatar");
+            if (avatar) {
+                const textEl = avatar.querySelector(".avatar-text");
+                if (textEl) textEl.textContent = initials;
+            }
+
+            // Update dropdown header
+            const dropdownName = document.querySelector(".dropdown-user h4");
+            if (dropdownName) dropdownName.textContent = fullName;
+            const dropdownEmail = document.querySelector(".dropdown-user p");
+            if (dropdownEmail) dropdownEmail.textContent = profile.email || "";
+        })
+        .catch(function (err) {
+            console.error("Refresh profile error:", err);
+        });
+});

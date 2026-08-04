@@ -1,175 +1,134 @@
 "use strict";
 
 (function () {
-    const overlay = document.getElementById("historyOverlay");
-    const closeBtn = document.getElementById("closeHistoryBtn");
-    const cancelBtn = document.getElementById("cancelHistory");
-    const clearBtn = document.getElementById("clearHistoryBtn");
-    const historyList = document.getElementById("historyList");
-    const profileDropdown = document.getElementById("profileDropdown");
+    if (!window.UniRAGPopupPages) window.UniRAGPopupPages = {};
 
-    const typeChips = document.querySelectorAll("#historyModal .history-type-chip");
-    const dateRange = document.getElementById("historyDateRange");
-
-    let lastFocused = null;
-
-    const sampleHistory = [
-        { type: "search", title: "Machine learning research papers", meta: "3 results found", time: "2 hours ago" },
-        { type: "upload", title: "meeting_notes.docx", meta: "12 pages", time: "5 hours ago" },
-        { type: "extraction", title: "lecture_recording.mp3", meta: "Completed", time: "1 day ago" },
-        { type: "search", title: "Climate change data analysis", meta: "8 results found", time: "2 days ago" },
-        { type: "upload", title: "architecture_diagram.png", meta: "1.2 MB", time: "3 days ago" },
-        { type: "search", title: "Neural network architectures", meta: "15 results found", time: "4 days ago" },
-        { type: "extraction", title: "project_report.pdf", meta: "Completed", time: "5 days ago" },
-        { type: "upload", title: "audio_recording.wav", meta: "45 MB", time: "1 week ago" },
-    ];
-
-    if (!overlay) return;
-
-    function openHistory() {
-        lastFocused = document.activeElement;
-
-        overlay.dataset.open = "true";
-        overlay.classList.remove("closing");
-        overlay.setAttribute("aria-hidden", "false");
-
-        if (profileDropdown) {
-            profileDropdown.classList.remove("show");
-        }
-
-        document.body.style.overflow = "hidden";
-
-        if (closeBtn) closeBtn.focus();
-
-        renderHistory();
+    function escapeHtml(str) {
+        var s = String(str == null ? "" : str);
+        return s.replace(/&/g, '&amp;')
+                .replace(/</g, '<')
+                .replace(/>/g, '>')
+                .replace(/"/g, '"')
+                .replace(/'/g, '&#39;');
     }
 
-    function closeHistory() {
-        overlay.classList.add("closing");
+    window.UniRAGPopupPages.history = {
+        // Passed a container (the #profileContent fragment root)
+        init: function (container) {
+            const historyList = container.querySelector("#historyList");
+            const typeChips = container.querySelectorAll(".history-type-chip");
+            const dateRange = container.querySelector("#historyDateRange");
+            const clearBtn = container.querySelector("#clearHistoryBtn");
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.content || "";
 
-        const finishClose = function () {
-            if (!overlay.classList.contains("closing")) return;
+            let items = [];
+            let activeType = "all";
+            let activeRange = "all";
 
-            overlay.dataset.open = "false";
-            overlay.classList.remove("closing");
-            overlay.setAttribute("aria-hidden", "true");
-            document.body.style.overflow = "";
+            const self = this;
 
-            if (lastFocused && typeof lastFocused.focus === "function") {
-                lastFocused.focus();
-            }
-        };
+            this.render = function () {
+                if (!historyList) return;
 
-        const prefersReduced =
-            window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                let filtered = items;
+                if (activeType !== "all") {
+                    filtered = items.filter(function (item) {
+                        return item.type === activeType;
+                    });
+                }
 
-        if (prefersReduced) {
-            finishClose();
-        } else {
-            overlay.addEventListener("transitionend", finishClose, { once: true });
-            setTimeout(finishClose, 300);
-        }
-    }
-
-    function renderHistory() {
-        if (!historyList) return;
-
-        const selectedType = document.querySelector("#historyModal .history-type-chip.active")?.dataset.type || "all";
-        const selectedRange = dateRange ? dateRange.value : "all";
-
-        let filtered = sampleHistory;
-        if (selectedType !== "all") {
-            filtered = sampleHistory.filter(function (item) {
-                return item.type === selectedType;
-            });
-        }
-
-        if (filtered.length === 0) {
-            historyList.innerHTML = `
-                <div class="history-empty-state">
-                    <p>No history items found.</p>
-                    <p class="history-empty-hint">Try changing your filters.</p>
-                </div>
-            `;
-            return;
-        }
-
-        let html = "";
-        filtered.forEach(function (item) {
-            const iconMap = {
-                search: "🔍",
-                upload: "📄",
-                extraction: "⚙️"
-            };
-            html += `
-                <div class="history-item">
-                    <div class="history-item-icon ${item.type}">
-                        ${iconMap[item.type] || "📌"}
-                    </div>
-                    <div class="history-item-content">
-                        <div class="history-item-title">${item.title}</div>
-                        <div class="history-item-meta">${item.meta}</div>
-                    </div>
-                    <div class="history-item-time">${item.time}</div>
-                </div>
-            `;
-        });
-
-        historyList.innerHTML = html;
-    }
-
-    if (closeBtn) closeBtn.addEventListener("click", closeHistory);
-    if (cancelBtn) cancelBtn.addEventListener("click", closeHistory);
-
-    if (clearBtn) {
-        clearBtn.addEventListener("click", function () {
-            if (confirm("Are you sure you want to clear all history? This action cannot be undone.")) {
-                if (historyList) {
+                if (filtered.length === 0) {
                     historyList.innerHTML = `
                         <div class="history-empty-state">
                             <p>No history items found.</p>
                             <p class="history-empty-hint">Your activity will appear here once you start using UniRAG.</p>
                         </div>
                     `;
+                    return;
                 }
-            }
-        });
-    }
 
-    overlay.addEventListener("click", function (event) {
-        if (event.target === overlay) {
-            closeHistory();
-        }
-    });
+                let html = "";
+                const iconMap = { search: "🔍", upload: "📄", extraction: "⚙️" };
+                filtered.forEach(function (item) {
+                    html += `
+                        <div class="history-item">
+                            <div class="history-item-icon ${item.type}">
+                                ${iconMap[item.type] || "📌"}
+                            </div>
+                            <div class="history-item-content">
+                                <div class="history-item-title">${escapeHtml(item.title)}</div>
+                                <div class="history-item-meta">${escapeHtml(item.meta)}</div>
+                            </div>
+                            <div class="history-item-time">${escapeHtml(item.time)}</div>
+                        </div>
+                    `;
+                });
+                historyList.innerHTML = html;
+            };
 
-    document.addEventListener("keydown", function (event) {
-        if (event.key === "Escape" && overlay.dataset.open === "true") {
-            closeHistory();
-        }
-    });
-
-    typeChips.forEach(function (chip) {
-        chip.addEventListener("click", function () {
-            typeChips.forEach(function (c) {
-                c.classList.remove("active");
-                const radio = c.querySelector("input[type='radio']");
-                if (radio) radio.checked = false;
+            // Type chips
+            typeChips.forEach(function (chip) {
+                chip.addEventListener("click", function () {
+                    typeChips.forEach(function (c) {
+                        c.classList.remove("active");
+                        const radio = c.querySelector("input[type='radio']");
+                        if (radio) radio.checked = false;
+                    });
+                    this.classList.add("active");
+                    const radio = this.querySelector("input[type='radio']");
+                    if (radio) radio.checked = true;
+                    activeType = this.dataset.type;
+                    self.render();
+                });
             });
-            this.classList.add("active");
-            const radio = this.querySelector("input[type='radio']");
-            if (radio) radio.checked = true;
-            renderHistory();
-        });
-    });
 
-    if (dateRange) {
-        dateRange.addEventListener("change", function () {
-            renderHistory();
-        });
-    }
+            if (dateRange) {
+                dateRange.addEventListener("change", function () {
+                    activeRange = this.value;
+                    self.render();
+                });
+            }
 
-    window.openHistoryModal = function () {
-        openHistory();
+            if (clearBtn) {
+                clearBtn.addEventListener("click", function () {
+                    if (confirm("Are you sure you want to clear all history? This action cannot be undone.")) {
+                        fetch("/workspace/api/history/clear/", {
+                            method: "POST",
+                            headers: { "X-CSRFToken": csrf }
+                        })
+                            .then(function (res) { return res.json(); })
+                            .then(function (data) {
+                                if (data.success) {
+                                    items = [];
+                                    self.render();
+                                }
+                            })
+                            .catch(function (err) {
+                                console.error("Clear history error:", err);
+                            });
+                    }
+                });
+            }
+
+            // Load history from backend
+            fetch("/workspace/api/history/get/", {
+                headers: { "X-Requested-With": "XMLHttpRequest" }
+            })
+                .then(function (res) { return res.json(); })
+                .then(function (data) {
+                    if (data.success && Array.isArray(data.history)) {
+                        items = data.history;
+                    }
+                    self.render();
+                })
+                .catch(function (err) {
+                    console.error("Load history error:", err);
+                    self.render();
+                });
+        },
+
+        destroy: function () {
+            // No persistent listeners to clean up
+        }
     };
 })();
-
