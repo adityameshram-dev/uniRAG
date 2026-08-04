@@ -10,14 +10,13 @@
     <meta name="csrf-token" content="{{ csrf_token }}">
     <title>UniRAG | Universal Retrieval-Augmented Generation System</title>
 
-<link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
+    <link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
     <link rel="stylesheet" href="{% static 'CSS/index.css' %}">
-<link rel="stylesheet" href="{% static 'CSS/settings.css' %}">
+    <link rel="stylesheet" href="{% static 'CSS/settings.css' %}">
     <link rel="stylesheet" href="{% static 'CSS/myprofile.css' %}">
     <link rel="stylesheet" href="{% static 'CSS/history.css' %}">
     <link rel="stylesheet" href="{% static 'CSS/dataprivacy.css' %}">
     <link rel="stylesheet" href="{% static 'CSS/help.css' %}">
-    <link rel="stylesheet" href="{% static 'CSS/editprofile.css' %}">
     <link rel="stylesheet" href="{% static 'CSS/about.css' %}">
 
 </head>
@@ -74,16 +73,16 @@
                         </div>
 
                     </div>
-<hr>
+                    <hr>
 
- <a href="#" id="openMyProfile">My Profile</a>
-<a href="#" id="openSettings">Settings</a>
-<a href="#" id="openHistory">History</a>
-<a href="#" id="openDataPrivacy">Data Privacy</a>
-<a href="#" id="openAbout">About</a>
-<a href="#" id="openHelp">Help</a>
+                    <a href="#" id="openMyProfile">My Profile</a>
+                    <a href="#" id="openSettings">Settings</a>
+                    <a href="#" id="openHistory">History</a>
+                    <a href="#" id="openDataPrivacy">Data Privacy</a>
+                    <a href="#" id="openAbout">About</a>
+                    <a href="#" id="openHelp">Help</a>
 
-<hr>
+                    <hr>
                     <a href="{% url 'logout' %}" class="logout-link">
                         Logout
                     </a>
@@ -292,27 +291,23 @@
 
     </main>
 
-   
-    <!-- Shared dynamic profile popup (content fetched into #profileContent) -->
-    <div class="settings-overlay profile-popup"
-         id="profileOverlay"
-         role="dialog"
-         aria-modal="true"
-         aria-hidden="true"
-         data-open="false">
 
-        <div class="settings-modal" id="profileModal">
+    <!-- Shared dynamic profile popup (content fetched into #profileContent) -->
+    <div class="settings-overlay profile-popup" id="profileOverlay" role="dialog" aria-modal="true" aria-hidden="true"
+        data-open="false">
+
+<div class="settings-modal" id="profileModal">
             <div id="profileContent" class="profile-content-wrap"></div>
         </div>
 
     </div>
 
-<script src="{% static 'JS/settings.js' %}"></script>
+    <script src="{% static 'JS/settings.js' %}"></script>
     <script src="{% static 'JS/myprofile.js' %}"></script>
     <script src="{% static 'JS/history.js' %}"></script>
     <script src="{% static 'JS/dataprivacy.js' %}"></script>
     <script src="{% static 'JS/help.js' %}"></script>
-    <script src="{% static 'JS/editprofile.js' %}"></script>
+<script src="{% static 'JS/editprofile.js' %}"></script>
     <script src="{% static 'JS/about.js' %}"></script>
     <script src="{% static 'JS/index.js' %}"></script>
 

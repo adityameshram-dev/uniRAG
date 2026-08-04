@@ -773,16 +773,9 @@ const ProfilePopup = (() => {
         }
     });
 
-    // Click on the dark backdrop closes the popup
+// Click on the dark backdrop closes the popup
     overlay.addEventListener("click", function (event) {
         if (event.target === overlay) {
-            close();
-        }
-    });
-
-    // Escape closes the popup
-    document.addEventListener("keydown", function (event) {
-        if (event.key === "Escape" && overlay.dataset.open === "true") {
             close();
         }
     });
@@ -811,40 +804,4 @@ Object.keys(popupLinks).forEach(function (id) {
             ProfilePopup.open(popupLinks[id]);
         });
     }
-});
-
-// Refresh dashboard profile info when the user updates it in the popup
-document.addEventListener("unirag:profile-updated", function () {
-    fetch("/workspace/api/profile/", {
-        headers: { "X-Requested-With": "XMLHttpRequest" }
-    })
-        .then(function (res) { return res.json(); })
-        .then(function (data) {
-            if (!data.success || !data.profile) return;
-
-            const profile = data.profile;
-            const fullName = profile.full_name || profile.username || "";
-            const initials = fullName
-                .split(" ")
-                .filter(Boolean)
-                .slice(0, 2)
-                .map(function (w) { return w[0].toUpperCase(); })
-                .join("") || (profile.username || "").slice(0, 1).toUpperCase();
-
-            // Update topbar avatar
-            const avatar = document.getElementById("profileAvatar");
-            if (avatar) {
-                const textEl = avatar.querySelector(".avatar-text");
-                if (textEl) textEl.textContent = initials;
-            }
-
-            // Update dropdown header
-            const dropdownName = document.querySelector(".dropdown-user h4");
-            if (dropdownName) dropdownName.textContent = fullName;
-            const dropdownEmail = document.querySelector(".dropdown-user p");
-            if (dropdownEmail) dropdownEmail.textContent = profile.email || "";
-        })
-        .catch(function (err) {
-            console.error("Refresh profile error:", err);
-        });
 });
