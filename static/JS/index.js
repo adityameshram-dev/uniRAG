@@ -686,6 +686,69 @@ const ProfilePopup = (() => {
                 if (token !== requestToken) return;
 
                 content.innerHTML = html;
+
+                // If the loaded fragment contains its own overlay/modal wrapper
+                // (e.g. help/about templates include a full overlay), extract
+                // the inner modal content and normalize it into the standard
+                // `.settings-modal-content` fragment expected by the shared
+                // ProfilePopup so it displays correctly inside the outer overlay.
+                (function normalizeFragment() {
+                    try {
+                        const innerOverlay = content.querySelector('.settings-overlay, #helpOverlay, #aboutOverlay');
+                        if (!innerOverlay) return;
+
+                        const modal = innerOverlay.querySelector('.settings-modal, .help-modal, .about-modal');
+                        if (!modal) return;
+
+                        // Build a normalized settings-modal-content wrapper.
+                        const wrapper = document.createElement('div');
+                        wrapper.className = 'settings-modal-content';
+
+                        // Create header: prefer existing .settings-header, else try help-topbar/about modal header
+                        let header = modal.querySelector('.settings-header') || modal.querySelector('.help-topbar') || modal.querySelector('.settings-header');
+                        if (header) {
+                            // Clone header to avoid moving nodes from original fragment.
+                            const headerClone = header.cloneNode(true);
+
+                            // Replace any close button (identified by known IDs or classes)
+                            // with a back button that uses the shared popup's `data-popup-back` behavior.
+                            const closeBtn = headerClone.querySelector('#closeHelpBtn, #closeAboutBtn, .help-close-btn, .close-settings-btn');
+                            if (closeBtn) {
+                                const backBtn = document.createElement('button');
+                                backBtn.type = 'button';
+                                backBtn.className = 'back-settings-btn';
+                                backBtn.setAttribute('data-popup-back', '');
+                                backBtn.setAttribute('aria-label', 'Back');
+                                backBtn.innerHTML = '<span aria-hidden="true">←</span>';
+                                closeBtn.parentNode.replaceChild(backBtn, closeBtn);
+                            }
+
+                            // Ensure header has the expected class name
+                            headerClone.classList.remove('help-topbar');
+                            headerClone.classList.add('settings-header');
+
+                            wrapper.appendChild(headerClone);
+                        }
+
+                        // Create body: prefer .settings-body, else map .help-scroll or modal main area
+                        let body = modal.querySelector('.settings-body') || modal.querySelector('.help-scroll') || modal.querySelector('.about-body') || modal;
+                        const bodyClone = document.createElement('div');
+                        bodyClone.className = 'settings-body';
+
+                        // If body contains a direct inner content container (like help sections), use its innerHTML
+                        if (body) {
+                            // Move the inner HTML into the settings-body so it becomes scrollable like other pages
+                            bodyClone.innerHTML = body.innerHTML;
+                        }
+
+                        wrapper.appendChild(bodyClone);
+
+                        content.innerHTML = wrapper.outerHTML;
+                    } catch (e) {
+                        // Fail silently — keep original fragment if something goes wrong.
+                        console.error('normalizeFragment error:', e);
+                    }
+                })();
                 currentPage = pageName;
 
                 applyAvatarColors();

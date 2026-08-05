@@ -27,7 +27,7 @@ FRAGMENT_PAGES = {
     "history": "workspace/history.html",
     "dataprivacy": "workspace/dataprivacy.html",
     "help": "workspace/help.html",
-    "about": "workspace/about_content.html",
+    "about": "workspace/about.html",
 }
 
 DEFAULT_SETTINGS = {
