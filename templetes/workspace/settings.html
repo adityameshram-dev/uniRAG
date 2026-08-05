@@ -1,218 +1,186 @@
-<!-- Settings Modal Fragment -->
-<div class="settings-overlay"
-     id="settingsOverlay"
-     role="dialog"
-     aria-modal="true"
-     aria-labelledby="settingsTitle"
-     aria-hidden="true"
-     data-open="false">
+<div class="settings-modal-content" id="settingsContent">
+    <div class="settings-header">
+        <div class="settings-header-text">
+            <h2 id="settingsTitle">Settings</h2>
+            <p>Manage your account and appearance preferences.</p>
+        </div>
 
-    <!-- Modal -->
-    <div class="settings-modal" id="settingsModal">
+        <button type="button"
+                class="back-settings-btn"
+                data-popup-back
+                aria-label="Back to dashboard">
+            <span aria-hidden="true">←</span>
+        </button>
+    </div>
 
-        <!-- Header -->
-        <div class="settings-header">
-            <div class="settings-header-text">
-                <h2 id="settingsTitle">Settings</h2>
-                <p>Manage your account and appearance preferences.</p>
+    <div class="settings-body">
+
+        <div class="settings-saved-banner" id="settingsSaveBanner" hidden>
+            Settings saved successfully.
+        </div>
+
+        <section class="settings-section" aria-labelledby="accountTitle">
+
+            <h3 id="accountTitle">Account</h3>
+
+            <div class="setting-row">
+                <div>
+                    <h4>Username</h4>
+                    <p>Change your display username.</p>
+                </div>
+
+                <button type="button"
+                        class="setting-btn"
+                        data-action="edit-profile">
+                    Edit
+                </button>
             </div>
 
-            <!-- Close modal -->
-            <button type="button"
-                    class="close-settings-btn"
-                    id="closeSettingsBtn"
-                    aria-label="Close Settings">
-                <span aria-hidden="true">&times;</span>
-            </button>
-        </div>
-
-        <!-- Body -->
-        <div class="settings-body">
-
-            <!-- Account Settings -->
-            <section class="settings-section" aria-labelledby="accountTitle">
-
-                <!-- Section title -->
-                <h3 id="accountTitle">Account</h3>
-
-                <!-- Username -->
-                <div class="setting-row">
-                    <div>
-                        <h4>Username</h4>
-                        <p>Change your display username.</p>
-                    </div>
-
-                    <!-- Future backend -->
-                    <button type="button"
-                            class="setting-btn"
-                            data-action="change-username">
-                        Change
-                    </button>
+            <div class="setting-row">
+                <div>
+                    <h4>Email</h4>
+                    <p>Update your email address.</p>
                 </div>
 
-                <!-- Email -->
-                <div class="setting-row">
-                    <div>
-                        <h4>Email</h4>
-                        <p>Update your email address.</p>
-                    </div>
+                <button type="button"
+                        class="setting-btn"
+                        data-action="edit-profile">
+                    Edit
+                </button>
+            </div>
 
-                    <!-- Future backend -->
-                    <button type="button"
-                            class="setting-btn"
-                            data-action="change-email">
-                        Change
-                    </button>
+            <div class="setting-row">
+                <div>
+                    <h4>Password</h4>
+                    <p>Update your account password.</p>
                 </div>
 
-                <!-- Password -->
-                <div class="setting-row">
-                    <div>
-                        <h4>Password</h4>
-                        <p>Update your account password.</p>
-                    </div>
+                <button type="button"
+                        class="setting-btn"
+                        data-action="edit-profile">
+                    Change
+                </button>
+            </div>
 
-                    <!-- Future backend -->
-                    <button type="button"
-                            class="setting-btn"
-                            data-action="change-password">
-                        Change
-                    </button>
+            <div class="setting-row">
+                <div>
+                    <h4 class="danger-text">Delete Account</h4>
+                    <p>Permanently delete your account.</p>
                 </div>
 
-                <!-- Delete Account -->
-                <div class="setting-row">
-                    <div>
-                        <h4 class="danger-text">Delete Account</h4>
-                        <p>Permanently delete your account.</p>
-                    </div>
+                <button type="button"
+                        class="setting-btn danger-btn"
+                        data-action="delete-account">
+                    Delete
+                </button>
+            </div>
 
-                    <!-- Future backend -->
-                    <button type="button"
-                            class="setting-btn danger-btn"
-                            data-action="delete-account">
-                        Delete
-                    </button>
-                </div>
+        </section>
 
-            </section>
+        <section class="settings-section" aria-labelledby="appearanceTitle">
 
-            <!-- Appearance Settings -->
-            <section class="settings-section" aria-labelledby="appearanceTitle">
+            <h3 id="appearanceTitle">Appearance</h3>
 
-                <!-- Section title -->
-                <h3 id="appearanceTitle">Appearance</h3>
+            <div class="setting-column"
+                 role="radiogroup"
+                 aria-label="Theme">
 
-                <!-- Theme Selection -->
-                <div class="setting-column"
-                     role="radiogroup"
-                     aria-label="Theme">
+                <span class="setting-title">Theme</span>
 
-                    <span class="setting-title">Theme</span>
+                <div class="radio-group">
 
-                    <div class="radio-group">
-
-                        <label class="radio-card">
-                            <input type="radio"
-                                   name="theme"
-                                   value="light"
-                                   id="themeLight">
-                            <span>☀ Light</span>
-                        </label>
-
-                        <label class="radio-card">
-                            <input type="radio"
-                                   name="theme"
-                                   value="dark"
-                                   id="themeDark">
-                            <span>🌙 Dark</span>
-                        </label>
-
-                        <label class="radio-card">
-                            <input type="radio"
-                                   name="theme"
-                                   value="system"
-                                   id="themeSystem">
-                            <span>💻 System</span>
-                        </label>
-
-                    </div>
-                </div>
-
-                <!-- Font Size -->
-                <div class="setting-column">
-
-                    <!-- UI only -->
-                    <label class="setting-title" for="fontSize">
-                        Font Size
+                    <label class="radio-card">
+                        <input type="radio"
+                               name="theme"
+                               value="light"
+                               id="themeLight">
+                        <span>☀ Light</span>
                     </label>
 
-                    <select id="fontSize" class="settings-select">
-                        <option value="small">Small</option>
-                        <option value="medium" selected>Medium</option>
-                        <option value="large">Large</option>
-                    </select>
+                    <label class="radio-card">
+                        <input type="radio"
+                               name="theme"
+                               value="dark"
+                               id="themeDark">
+                        <span>🌙 Dark</span>
+                    </label>
+
+                    <label class="radio-card">
+                        <input type="radio"
+                               name="theme"
+                               value="system"
+                               id="themeSystem">
+                        <span>💻 System</span>
+                    </label>
+
                 </div>
+            </div>
 
-                <!-- Accent Color -->
-                <div class="setting-column">
+            <div class="setting-column">
 
-                    <!-- UI only -->
-                    <span class="setting-title">Accent Color</span>
+                <label class="setting-title" for="fontSize">
+                    Font Size
+                </label>
 
-                    <div class="accent-group"
-                         role="radiogroup"
-                         aria-label="Accent Color">
+                <select id="fontSize" class="settings-select">
+                    <option value="small">Small</option>
+                    <option value="medium" selected>Medium</option>
+                    <option value="large">Large</option>
+                </select>
+            </div>
 
-                        <button type="button"
-                                class="accent blue"
-                                data-accent="blue"
-                                title="Blue"
-                                aria-label="Blue"></button>
+            <div class="setting-column">
 
-                        <button type="button"
-                                class="accent green"
-                                data-accent="green"
-                                title="Green"
-                                aria-label="Green"></button>
+                <span class="setting-title">Accent Color</span>
 
-                        <button type="button"
-                                class="accent purple"
-                                data-accent="purple"
-                                title="Purple"
-                                aria-label="Purple"></button>
+                <div class="accent-group"
+                     role="radiogroup"
+                     aria-label="Accent Color">
 
-                        <button type="button"
-                                class="accent red"
-                                data-accent="red"
-                                title="Red"
-                                aria-label="Red"></button>
+                    <button type="button"
+                            class="accent blue"
+                            data-accent="blue"
+                            title="Blue"
+                            aria-label="Blue"></button>
 
-                    </div>
+                    <button type="button"
+                            class="accent green"
+                            data-accent="green"
+                            title="Green"
+                            aria-label="Green"></button>
+
+                    <button type="button"
+                            class="accent purple"
+                            data-accent="purple"
+                            title="Purple"
+                            aria-label="Purple"></button>
+
+                    <button type="button"
+                            class="accent red"
+                            data-accent="red"
+                            title="Red"
+                            aria-label="Red"></button>
+
                 </div>
+            </div>
 
-            </section>
+        </section>
 
-        </div>
+    </div>
 
-        <!-- Footer -->
-        <div class="settings-footer">
+    <div class="settings-footer">
 
-            <!-- Close without saving -->
-            <button type="button"
-                    class="secondary-btn"
-                    id="cancelSettings">
-                Cancel
-            </button>
+        <button type="button"
+                class="secondary-btn"
+                id="cancelSettings">
+            Cancel
+        </button>
 
-            <!-- Future backend -->
-            <button type="button"
-                    class="primary-btn"
-                    id="saveSettings">
-                Save Changes
-            </button>
-
-        </div>
+        <button type="button"
+                class="primary-btn"
+                id="saveSettings">
+            Save Changes
+        </button>
 
     </div>
 

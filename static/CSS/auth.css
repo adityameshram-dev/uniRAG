@@ -20,11 +20,7 @@ body {
     min-height: 100vh;
     overflow: hidden;
     background:
-        linear-gradient(135deg,
-            #dbeafe 0%,
-            #eff6ff 35%,
-            #ffffff 70%,
-            #bfdbfe 100%);
+        linear-gradient(135deg, #dbeafe 0%, #eff6ff 35%, #ffffff 70%, #bfdbfe 100%);
     color: #1f2937;
 }
 
@@ -63,9 +59,7 @@ body {
     height: 100%;
     overflow-y: auto;
     overflow-x: hidden;
-    transition:
-        transform .6s ease,
-        opacity .6s ease;
+    transition: transform .6s ease, opacity .6s ease;
     will-change: transform, opacity;
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
@@ -163,9 +157,7 @@ input {
     font-size: 14px;
     transition:
         background .25s,
-        border .25s,
-        transform .25s,
-        box-shadow .25s;
+        border .25s, transform .25s, box-shadow .25s;
 }
 
 input:hover {
@@ -214,8 +206,7 @@ button {
 button:hover {
     background: #1d4ed8;
     transform: translateY(-3px);
-    box-shadow:
-        0 12px 26px rgba(37, 99, 235, .30);
+    box-shadow: 0 12px 26px rgba(37, 99, 235, .30);
 }
 
 button:active {
@@ -253,21 +244,19 @@ button:disabled {
     height: 100%;
     overflow: hidden;
     border-radius: 130px 0 0 130px;
-    /* Border-radius ko transition se hata diya gaya hai */
     transition: transform .6s cubic-bezier(.4, 0, .2, 1);
     z-index: 1000;
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
     transform: translateZ(0);
-    /* Sirf transform GPU pe move hoga */
     will-change: transform;
     -webkit-mask-image: -webkit-radial-gradient(white, black);
+    mask-image: radial-gradient(white, black);
     contain: paint;
 }
 
 .container.active .toggle-container {
     transform: translateX(-100%) translateZ(0);
-    /* Fixed border radius bina animation ke fast update hoga */
     border-radius: 0 130px 130px 0;
 }
 
@@ -277,19 +266,13 @@ button:disabled {
     width: 200%;
     height: 100%;
     background:
-        linear-gradient(135deg,
-            #2563eb,
-            #3b82f6,
-            #60a5fa);
+        linear-gradient(135deg, #2563eb, #3b82f6, #60a5fa);
     color: #ffffff;
-
     transform: translateZ(0);
-    transition:
-        transform .6s cubic-bezier(.4, 0, .2, 1);
+    transition: transform .6s cubic-bezier(.4, 0, .2, 1);
 }
 
 .container.active .toggle {
-    /* 🔥 FIX: Acceleration drop na ho */
     transform: translateX(50%) translateZ(0);
 }
 
@@ -303,8 +286,6 @@ button:disabled {
     align-items: center;
     text-align: center;
     padding: 0 45px;
-
-    /* 🔥 FIX: Text movement smoothly render hone ke liye */
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
     transform: translateZ(0);
@@ -333,7 +314,6 @@ button:disabled {
 .toggle-right {
     right: 0;
     transform: translateZ(0);
-    /* Ensure base position is accelerated */
 }
 
 .container.active .toggle-right {
@@ -463,6 +443,7 @@ button:disabled {
         transform: translateZ(0);
         will-change: transform;
         -webkit-mask-image: -webkit-radial-gradient(white, black);
+        mask-image: radial-gradient(white, black);
     }
 
     .container.active .toggle-container {

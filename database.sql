@@ -1,5 +1,4 @@
--- Active: 1773502807532@@localhost@3306@unirag_db
--- Create Database
+
 CREATE DATABASE IF NOT EXISTS uniRAG_DB;
 
 -- Use Database

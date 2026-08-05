@@ -1,4 +1,4 @@
-"use strict";
+  "use strict";
 const csrftoken = document.querySelector('meta[name="csrf-token"]')?.content || "";
 const state = {
     currentTab: "all",
@@ -613,11 +613,7 @@ chatForm.addEventListener("submit", function (e) {
 const profileAvatar = document.getElementById("profileAvatar");
 const profileDropdown = document.getElementById("profileDropdown");
 if (profileAvatar && profileDropdown) {
-    console.log("Profile dropdown loaded");
-
     profileAvatar.addEventListener("click", function (event) {
-        console.log("Avatar clicked");
-
         event.stopPropagation();
 
         profileDropdown.classList.toggle("show");
@@ -632,62 +628,245 @@ if (profileAvatar && profileDropdown) {
     });
 }
 
-const openSettingsLink = document.getElementById("openSettings");
+/* ------------------------------------------------------------------
+ * Shared Profile Popup controller
+ * Loads popup fragments dynamically into #profileContent via fetch().
+ * Handles open/close, back arrow, overlay click, Escape, focus restore,
+ * per-page init/destroy lifecycle, and cleanup (no duplicate listeners).
+ * ------------------------------------------------------------------ */
+const ProfilePopup = (() => {
+    const overlay = document.getElementById("profileOverlay");
+    const content = document.getElementById("profileContent");
+    const dropdown = document.getElementById("profileDropdown");
 
-if (openSettingsLink && window.openSettingsModal) {
-    openSettingsLink.addEventListener("click", function (e) {
-        e.preventDefault();
-        if (profileDropdown) {
-            profileDropdown.classList.remove("show");
+    let currentPage = null;
+    let lastFocused = null;
+    let requestToken = 0;
+
+    if (!overlay || !content) {
+        return { open: () => {}, close: () => {} };
+    }
+
+    function open(pageName) {
+        if (!pageName) return;
+
+        if (dropdown) dropdown.classList.remove("show");
+
+        lastFocused = document.activeElement;
+        requestToken += 1;
+        const token = requestToken;
+
+        overlay.dataset.open = "true";
+        overlay.classList.remove("closing");
+        overlay.setAttribute("aria-hidden", "false");
+        document.body.style.overflow = "hidden";
+
+        content.innerHTML = `
+            <div class="settings-modal-content">
+                <div class="settings-header">
+                    <div class="settings-header-text">
+                        <h2>Loading</h2>
+                        <p>Please wait…</p>
+                    </div>
+                </div>
+                <div class="settings-body popup-loading">
+                    <div class="popup-spinner"></div>
+                </div>
+            </div>
+        `;
+
+        fetch(`/workspace/page/${encodeURIComponent(pageName)}/`, {
+            headers: { "X-Requested-With": "XMLHttpRequest" }
+        })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error(`Failed to load ${pageName} (${response.status})`);
+                }
+                return response.text();
+            })
+            .then(html => {
+                if (token !== requestToken) return;
+
+                content.innerHTML = html;
+
+                // If the loaded fragment contains its own overlay/modal wrapper
+                // (e.g. help/about templates include a full overlay), extract
+                // the inner modal content and normalize it into the standard
+                // `.settings-modal-content` fragment expected by the shared
+                // ProfilePopup so it displays correctly inside the outer overlay.
+                (function normalizeFragment() {
+                    try {
+                        const innerOverlay = content.querySelector('.settings-overlay, #helpOverlay, #aboutOverlay');
+                        if (!innerOverlay) return;
+
+                        const modal = innerOverlay.querySelector('.settings-modal, .help-modal, .about-modal');
+                        if (!modal) return;
+
+                        // Build a normalized settings-modal-content wrapper.
+                        const wrapper = document.createElement('div');
+                        wrapper.className = 'settings-modal-content';
+
+                        // Create header: prefer existing .settings-header, else try help-topbar/about modal header
+                        let header = modal.querySelector('.settings-header') || modal.querySelector('.help-topbar') || modal.querySelector('.settings-header');
+                        if (header) {
+                            // Clone header to avoid moving nodes from original fragment.
+                            const headerClone = header.cloneNode(true);
+
+                            // Replace any close button (identified by known IDs or classes)
+                            // with a back button that uses the shared popup's `data-popup-back` behavior.
+                            const closeBtn = headerClone.querySelector('#closeHelpBtn, #closeAboutBtn, .help-close-btn, .close-settings-btn');
+                            if (closeBtn) {
+                                const backBtn = document.createElement('button');
+                                backBtn.type = 'button';
+                                backBtn.className = 'back-settings-btn';
+                                backBtn.setAttribute('data-popup-back', '');
+                                backBtn.setAttribute('aria-label', 'Back');
+                                backBtn.innerHTML = '<span aria-hidden="true">←</span>';
+                                closeBtn.parentNode.replaceChild(backBtn, closeBtn);
+                            }
+
+                            // Ensure header has the expected class name
+                            headerClone.classList.remove('help-topbar');
+                            headerClone.classList.add('settings-header');
+
+                            wrapper.appendChild(headerClone);
+                        }
+
+                        // Create body: prefer .settings-body, else map .help-scroll or modal main area
+                        let body = modal.querySelector('.settings-body') || modal.querySelector('.help-scroll') || modal.querySelector('.about-body') || modal;
+                        const bodyClone = document.createElement('div');
+                        bodyClone.className = 'settings-body';
+
+                        // If body contains a direct inner content container (like help sections), use its innerHTML
+                        if (body) {
+                            // Move the inner HTML into the settings-body so it becomes scrollable like other pages
+                            bodyClone.innerHTML = body.innerHTML;
+                        }
+
+                        wrapper.appendChild(bodyClone);
+
+                        content.innerHTML = wrapper.outerHTML;
+                    } catch (e) {
+                        // Fail silently — keep original fragment if something goes wrong.
+                        console.error('normalizeFragment error:', e);
+                    }
+                })();
+                currentPage = pageName;
+
+                applyAvatarColors();
+
+                const module = window.UniRAGPopupPages && window.UniRAGPopupPages[pageName];
+                if (module && typeof module.init === "function") {
+                    module.init(content);
+                }
+
+                const body = content.querySelector(".settings-body");
+                if (body) body.scrollTop = 0;
+
+                const back = content.querySelector("[data-popup-back]");
+                if (back && typeof back.focus === "function") {
+                    back.focus();
+                }
+            })
+            .catch(error => {
+                if (token !== requestToken) return;
+
+                console.error("Profile popup error:", error);
+                content.innerHTML = `
+                    <div class="settings-modal-content">
+                        <div class="settings-header">
+                            <div class="settings-header-text">
+                                <h2>Something went wrong</h2>
+                                <p>This page could not be loaded.</p>
+                            </div>
+                            <button type="button" class="back-settings-btn" data-popup-back aria-label="Back">
+                                <span aria-hidden="true">←</span>
+                            </button>
+                        </div>
+                        <div class="settings-body">
+                            <p class="popup-error-text">Please close and try again.</p>
+                        </div>
+                        <div class="settings-footer">
+                            <button type="button" class="secondary-btn" data-popup-back>Close</button>
+                        </div>
+                    </div>
+                `;
+            });
+    }
+
+    function finishClose() {
+        overlay.dataset.open = "false";
+        overlay.classList.remove("closing");
+        overlay.setAttribute("aria-hidden", "true");
+        document.body.style.overflow = "";
+        content.innerHTML = "";
+
+        if (lastFocused && typeof lastFocused.focus === "function") {
+            lastFocused.focus();
         }
-        window.openSettingsModal();
-    });
-}
+    }
 
-const openMyProfileLink = document.getElementById("openMyProfile");
-
-if (openMyProfileLink && window.openMyProfileModal) {
-    openMyProfileLink.addEventListener("click", function (e) {
-        e.preventDefault();
-        if (profileDropdown) {
-            profileDropdown.classList.remove("show");
+    function close() {
+        if (currentPage) {
+            const module = window.UniRAGPopupPages && window.UniRAGPopupPages[currentPage];
+            if (module && typeof module.destroy === "function") {
+                module.destroy();
+            }
+            currentPage = null;
         }
-        window.openMyProfileModal();
-    });
-}
 
-const openHistoryLink = document.getElementById("openHistory");
+        requestToken += 1;
+        overlay.classList.add("closing");
 
-if (openHistoryLink && window.openHistoryModal) {
-    openHistoryLink.addEventListener("click", function (e) {
-        e.preventDefault();
-        if (profileDropdown) {
-            profileDropdown.classList.remove("show");
+        const prefersReduced =
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+        if (prefersReduced) {
+            finishClose();
+        } else {
+            overlay.addEventListener("transitionend", finishClose, { once: true });
+            setTimeout(finishClose, 300);
         }
-        window.openHistoryModal();
-    });
-}
+    }
 
-const openDataPrivacyLink = document.getElementById("openDataPrivacy");
-
-if (openDataPrivacyLink && window.openDataPrivacyModal) {
-    openDataPrivacyLink.addEventListener("click", function (e) {
-        e.preventDefault();
-        if (profileDropdown) {
-            profileDropdown.classList.remove("show");
+    // Back button (delegated so it works for any fragment, including errors)
+    content.addEventListener("click", function (event) {
+        const back = event.target.closest("[data-popup-back]");
+        if (back) {
+            event.preventDefault();
+            close();
         }
-        window.openDataPrivacyModal();
     });
-}
 
-const openHelpLink = document.getElementById("openHelp");
-
-if (openHelpLink && window.openHelpModal) {
-    openHelpLink.addEventListener("click", function (e) {
-        e.preventDefault();
-        if (profileDropdown) {
-            profileDropdown.classList.remove("show");
+// Click on the dark backdrop closes the popup
+    overlay.addEventListener("click", function (event) {
+        if (event.target === overlay) {
+            close();
         }
-        window.openHelpModal();
     });
-}
+
+    return { open, close };
+})();
+
+// Expose so popup page modules can navigate between pages
+window.ProfilePopup = ProfilePopup;
+
+// Wire the profile dropdown items to the shared popup
+const popupLinks = {
+    openMyProfile: "myprofile",
+    openSettings: "settings",
+    openHistory: "history",
+    openDataPrivacy: "dataprivacy",
+    openAbout: "about",
+    openHelp: "help"
+};
+
+Object.keys(popupLinks).forEach(function (id) {
+    const link = document.getElementById(id);
+    if (link) {
+        link.addEventListener("click", function (event) {
+            event.preventDefault();
+            ProfilePopup.open(popupLinks[id]);
+        });
+    }
+});

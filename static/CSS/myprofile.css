@@ -1,8 +1,4 @@
-/* =========================================================
-   MY PROFILE — Page-specific styles
-   ========================================================= */
 
-/* Profile Avatar Section */
 .profile-avatar-section {
     display: flex;
     flex-direction: column;
@@ -37,12 +33,10 @@
     transform: scale(1.05);
 }
 
-/* Dark theme overrides */
 :root.dark-theme .profile-avatar-section {
     border-bottom-color: var(--settings-border);
 }
 
-/* Responsive */
 @media (max-width: 768px) {
     .profile-avatar-large {
         width: 72px;

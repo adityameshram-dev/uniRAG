@@ -1,6 +1,5 @@
 {% load static %}
 {% load user_icon %}
-
 <!DOCTYPE html>
 <html lang="en">
 
@@ -11,24 +10,24 @@
     <meta name="csrf-token" content="{{ csrf_token }}">
     <title>UniRAG | Universal Retrieval-Augmented Generation System</title>
 
-<link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
+    <link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
     <link rel="stylesheet" href="{% static 'CSS/index.css' %}">
     <link rel="stylesheet" href="{% static 'CSS/settings.css' %}">
     <link rel="stylesheet" href="{% static 'CSS/myprofile.css' %}">
     <link rel="stylesheet" href="{% static 'CSS/history.css' %}">
     <link rel="stylesheet" href="{% static 'CSS/dataprivacy.css' %}">
     <link rel="stylesheet" href="{% static 'CSS/help.css' %}">
+    <link rel="stylesheet" href="{% static 'CSS/about.css' %}">
 
 </head>
 
 <body>
 
-    <!-- HEADER -->
     <header class="topbar">
 
         <div class="brand">
 
-            <img src="{% static 'Images/logo/logo2.png' %}" alt="UniRAG Logo" class="brand-logo">
+            <img src="{% static 'Images/logo/logo8.png' %}" alt="UniRAG Logo" class="brand-logo">
 
             <div class="brand-content">
                 <h1 class="brand-name">UniRAG</h1>
@@ -74,14 +73,15 @@
                         </div>
 
                     </div>
-
                     <hr>
 
-<a href="#" id="openMyProfile">My Profile</a>
+                    <a href="#" id="openMyProfile">My Profile</a>
                     <a href="#" id="openSettings">Settings</a>
                     <a href="#" id="openHistory">History</a>
                     <a href="#" id="openDataPrivacy">Data Privacy</a>
+                    <a href="#" id="openAbout">About</a>
                     <a href="#" id="openHelp">Help</a>
+
                     <hr>
                     <a href="{% url 'logout' %}" class="logout-link">
                         Logout
@@ -92,10 +92,8 @@
 
     </header>
 
-    <!-- MAIN LAYOUT -->
     <main class="layout">
 
-        <!-- LEFT PANEL -->
         <aside class="panel panel-left">
 
             <h2 class="panel-title">
@@ -109,7 +107,6 @@
 
             <div class="upload-list">
 
-                <!-- PDF -->
                 <label class="upload-row" data-kind="pdf">
                     <input type="file" accept=".pdf" hidden>
 
@@ -128,7 +125,6 @@
                     </span>
                 </label>
 
-                <!-- DOCX -->
                 <label class="upload-row" data-kind="docx">
                     <input type="file" accept=".doc,.docx" hidden>
 
@@ -147,7 +143,6 @@
                     </span>
                 </label>
 
-                <!-- Images -->
                 <label class="upload-row" data-kind="image">
                     <input type="file" accept=".png,.jpg,.jpeg,.webp" hidden>
 
@@ -166,7 +161,6 @@
                     </span>
                 </label>
 
-                <!-- Audio -->
                 <label class="upload-row" data-kind="audio">
                     <input type="file" accept=".wav,.mp3,.m4a, .webm" hidden>
 
@@ -240,7 +234,6 @@
 
         </aside>
 
-        <!-- CENTER PANEL -->
         <section class="panel panel-center">
 
             <h2 class="panel-title">
@@ -263,7 +256,6 @@
 
         </section>
 
-        <!-- RIGHT PANEL -->
         <aside class="panel panel-right">
 
             <h2 class="panel-title">
@@ -299,20 +291,24 @@
 
     </main>
 
-   
-{% include "workspace/settings.html" %}
 
-    {% include "workspace/myprofile.html" %}
-    {% include "workspace/history.html" %}
-    {% include "workspace/dataprivacy.html" %}
-    {% include "workspace/help.html" %}
+    <!-- Shared dynamic profile popup (content fetched into #profileContent) -->
+    <div class="settings-overlay profile-popup" id="profileOverlay" role="dialog" aria-modal="true" aria-hidden="true"
+        data-open="false">
+
+<div class="settings-modal" id="profileModal">
+            <div id="profileContent" class="profile-content-wrap"></div>
+        </div>
+
+    </div>
 
     <script src="{% static 'JS/settings.js' %}"></script>
     <script src="{% static 'JS/myprofile.js' %}"></script>
     <script src="{% static 'JS/history.js' %}"></script>
     <script src="{% static 'JS/dataprivacy.js' %}"></script>
     <script src="{% static 'JS/help.js' %}"></script>
-
+<script src="{% static 'JS/editprofile.js' %}"></script>
+    <script src="{% static 'JS/about.js' %}"></script>
     <script src="{% static 'JS/index.js' %}"></script>
 
 </body>
