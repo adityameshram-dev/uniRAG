@@ -194,7 +194,7 @@ class UploadService:
 
                 extracted_text = extract(file_path)
 
-                process_document(extracted_text,file_path,rec["type"])
+                process_document(extracted_text, file_path, rec["type"], user_id=request.user.id)
 
                 rec["extracted"] = True
                 request.session.modified = True

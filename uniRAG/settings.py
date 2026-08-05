@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     'apps.accounts',
     'apps.documents',
     'apps.workspace',
+    'apps.chat',
 ]
 
 MIDDLEWARE = [

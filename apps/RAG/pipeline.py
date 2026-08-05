@@ -9,7 +9,7 @@ from apps.RAG.vectorstore.index import VectorIndexer
 
 logger = logging.getLogger(__name__)
 
-def process_document(text, file_path, file_type):
+def process_document(text, file_path, file_type, user_id=None):
 
     extension = file_path.suffix.lower()
 
@@ -17,7 +17,7 @@ def process_document(text, file_path, file_type):
         logger.warning("Skipping document with unsupported extension: %s", extension)
         return
 
-    metadata = generate_metadata(text, file_path, file_type)
+    metadata = generate_metadata(text, file_path, file_type, user_id=user_id)
 
     cleaned_text = preprocess_text(text, file_type)
         

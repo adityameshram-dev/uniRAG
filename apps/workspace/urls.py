@@ -6,6 +6,7 @@ from .views import (
     remove_file,
     done,
     settings,
+    chat,
 )
 
 urlpatterns = [
@@ -14,4 +15,5 @@ urlpatterns = [
     path("remove/", remove_file, name="workspace_remove"),
     path("done/", done, name="workspace_done"),
     path("settings/",settings,name="settings"),
+    path("chat/", chat, name="workspace_chat"),
 ]

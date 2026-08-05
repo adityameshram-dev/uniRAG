@@ -8,7 +8,8 @@ def get_embedding_model():
 
     if _embedding_model is None:
         _embedding_model = SentenceTransformer(
-            "BAAI/bge-small-en-v1.5"
+            "BAAI/bge-small-en-v1.5",
+            local_files_only=True
         )
 
     return _embedding_model
