@@ -222,3 +222,12 @@
     border-radius: 50%;
 
 }
+
+.avatar-text {
+
+    color: white;
+    font-size: 15px;
+    font-weight: 500;
+    text-transform: uppercase;
+
+}

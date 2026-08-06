@@ -172,11 +172,46 @@ def settings(request):
 # ------------------------------------------------------------------
 @login_required
 def profile_page(request, page_name):
-    template = FRAGMENT_PAGES.get(page_name)
-    if not template:
-        return JsonResponse({"success": False, "error": "Unknown page."}, status=404)
-    return render(request, template)
 
+    template = FRAGMENT_PAGES.get(page_name)
+
+    if not template:
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "Unknown page."
+            },
+            status=404
+        )
+
+
+    profile_image_exists = False
+
+
+    if hasattr(request.user, "profile"):
+
+        image = request.user.profile.profile_image
+
+
+        if image and image.name:
+
+            try:
+                profile_image_exists = os.path.exists(
+                    image.path
+                )
+
+            except Exception:
+                profile_image_exists = False
+
+
+
+    return render(
+        request,
+        template,
+        {
+            "profile_image_exists": profile_image_exists
+        }
+    )
 
 # ------------------------------------------------------------------
 # Activity log helper (session-backed, no extra DB tables)

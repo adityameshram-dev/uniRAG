@@ -1,3 +1,5 @@
+{% load user_icon %}
+
 <div class="settings-modal-content" id="myProfileContent">
     <div class="settings-header">
 
@@ -40,7 +42,19 @@
 
                     <div class="avatar" id="profileAvatarPreview">
 
-                        {{ request.user.get_full_name|default:request.user.username|first }}
+                        {% if request.user.profile.profile_image and request.user.profile.profile_image.url %}
+
+                        <img src="{{ request.user.profile.profile_image.url }}" class="avatar-image"
+                            onerror="this.style.display='none'; this.parentElement.innerHTML='<span class=\'avatar-text\'>{{ request.user.get_full_name|default:request.user.username|initials }}</span>';">
+
+
+                        {% else %}
+
+                        <span class="avatar-text">
+                            {{ request.user.get_full_name|default:request.user.username|initials }}
+                        </span>
+
+                        {% endif %}
 
                     </div>
 
@@ -116,7 +130,17 @@
 
                     <div class="avatar" id="editAvatarPreview">
 
-                        {{ request.user.get_full_name|default:request.user.username|first }}
+                        {% if request.user.profile.profile_image %}
+
+                        <img src="{{ request.user.profile.profile_image.url }}" class="avatar-image">
+
+                        {% else %}
+
+                        <span class="avatar-text">
+                            {{ request.user.get_full_name|default:request.user.username|initials }}
+                        </span>
+
+                        {% endif %}
 
                     </div>
 
@@ -126,7 +150,7 @@
                         📷 Change Photo
 
                     </button>
-                    
+
                     <input type="file" id="profilePhotoInput" accept="image/*" hidden>
 
                 </div>
