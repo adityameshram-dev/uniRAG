@@ -129,39 +129,128 @@ concerns:
 
 ```
 uniRAG/
-├── apps/
-│   ├── accounts/            # Auth (login/signup/logout/forgot)
-│   │   ├── migrations/
-│   │   ├── templatetags/
-│   │   └── ...
-│   ├── documents/           # File extraction
-│   │   ├── extractors/      # pdf/docx/image/audio + detector
-│   │   ├── extractor.py
-│   │   └── ...
-│   ├── RAG/                 # Core RAG pipeline
-│   │   ├── chunking/        # chunk.py + chunk_config.py
-│   │   ├── embeddings/      # embedding_model.py + generator.py
-│   │   ├── preprocessing/   # cleaner/ + metadata.py + language.py
-│   │   ├── vectorstore/     # faiss_store.py + index.py
-│   │   ├── vectorstore_data/# index.faiss + metadata.json (persisted)
-│   │   ├── retrieval/       # search, loader, metadata, context, prompt,
-│   │   │   ├── llm/         #   filters, reranker, query_embedder,
-│   │   │   ├── prompt/      #   services/rag_service.py
-│   │   │   └── services/
-│   │   ├── pipeline.py      # process_document orchestration
-│   │   └── ...
-│   ├── workspace/           # Dashboard + upload/chat views + service
-│   │   ├── services/upload_service.py
-│   │   └── ...
-│   └── chat/                # Legacy dummy chat route
-├── media/uploads/           # Uploaded files (per user)
-├── static/                  # CSS / JS / Images
-├── templetes/               # Django templates
-├── uniRAG/                  # Project settings / urls / wsgi / asgi
-├── database.sql             # MySQL schema
-├── manage.py
-├── requirements.txt
-└── README.md
+├── .gitignore              # Git ignore rules
+├── .venv/                  # Local virtual environment
+├── _diagnose_store.py      # Diagnostic helper script
+├── _smoke_test_retrieval.py # Retrieval smoke-test script
+├── _verify_metadata_fix.py # Metadata fix verification script
+├── apps/                   # Django applications
+│   ├── accounts/           # Authentication and user account UI
+│   │   ├── admin.py        # Admin registrations
+│   │   ├── apps.py         # App configuration
+│   │   ├── models.py       # Account-related models
+│   │   ├── tests.py        # App tests
+│   │   ├── urls.py         # Auth routes
+│   │   ├── views.py        # Login/signup/reset views
+│   │   ├── __init__.py
+│   │   ├── migrations/     # Database migrations
+│   │   └── templatetags/   # Template helper tags
+│   │       ├── __init__.py
+│   │       └── user_icon.py
+│   ├── chat/               # Legacy chat app
+│   │   ├── apps.py
+│   │   ├── services.py     # Chat-related service helpers
+│   │   ├── urls.py
+│   │   ├── views.py        # Legacy chat views
+│   │   └── __init__.py
+│   ├── documents/          # Document ingestion and extraction
+│   │   ├── admin.py
+│   │   ├── apps.py
+│   │   ├── extractor.py   # Main extraction orchestrator
+│   │   ├── models.py       # Document metadata models
+│   │   ├── __init__.py
+│   │   ├── extractors/     # Format-specific extractors
+│   │   │   ├── audio_extractor.py
+│   │   │   ├── detector.py
+│   │   │   ├── docx_extractor.py
+│   │   │   ├── image_extractor.py
+│   │   │   ├── pdf_extractor.py
+│   │   │   └── __init__.py
+│   │   └── migrations/     # Document app migrations
+│   ├── RAG/                # Core RAG pipeline
+│   │   ├── admin.py
+│   │   ├── apps.py
+│   │   ├── models.py       # RAG-related models
+│   │   ├── pipeline.py     # Document processing orchestration
+│   │   ├── tests.py
+│   │   ├── views.py        # RAG views and endpoints
+│   │   ├── __init__.py
+│   │   ├── chunking/       # Chunking utilities
+│   │   │   ├── chunk.py
+│   │   │   └── chunk_config.py
+│   │   ├── embeddings/     # Embedding models and generators
+│   │   │   ├── embedding_model.py
+│   │   │   └── generator.py
+│   │   ├── preprocessing/  # Cleaning and metadata preparation
+│   │   │   ├── cleaner/    # Format-specific text cleaners
+│   │   │   │   ├── audio.py
+│   │   │   │   ├── clean.py
+│   │   │   │   ├── common.py
+│   │   │   │   ├── docx.py
+│   │   │   │   ├── image.py
+│   │   │   │   ├── pdf.py
+│   │   │   │   └── __init__.py
+│   │   │   ├── language.py
+│   │   │   └── metadata.py
+│   │   ├── retrieval/      # Search, filtering, ranking, and prompting
+│   │   │   ├── context_builder.py
+│   │   │   ├── exceptions.py
+│   │   │   ├── filters.py
+│   │   │   ├── loader.py
+│   │   │   ├── metadata_retriever.py
+│   │   │   ├── query_embedder.py
+│   │   │   ├── reranker.py
+│   │   │   ├── search.py
+│   │   │   ├── llm/        # LLM integration helpers
+│   │   │   │   ├── ollama_client.py
+│   │   │   │   └── __init__.py
+│   │   │   ├── prompt/     # Prompt construction logic
+│   │   │   │   ├── prompt_builder.py
+│   │   │   │   └── __init__.py
+│   │   │   ├── services/   # Retrieval service layer
+│   │   │   │   ├── rag_service.py
+│   │   │   │   └── __init__.py
+│   │   │   └── __init__.py
+│   │   ├── vectorstore/    # FAISS index storage logic
+│   │   │   ├── faiss_store.py
+│   │   │   └── index.py
+│   │   ├── vectorstore_data/ # Persisted FAISS index and metadata
+│   │   │   ├── index.faiss
+│   │   │   └── metadata.json
+│   │   └── migrations/     # RAG app migrations
+│   └── workspace/          # Dashboard, upload flow, and UI views
+│       ├── admin.py
+│       ├── apps.py
+│       ├── exceptions.py
+│       ├── models.py
+│       ├── tests.py
+│       ├── urls.py
+│       ├── views.py
+│       ├── __init__.py
+│       ├── migrations/     # Workspace app migrations
+│       └── services/       # Upload and orchestration helpers
+│           ├── upload_service.py
+│           └── __init__.py
+├── media/                  # Uploaded media files
+│   └── uploads/            # User-uploaded documents and assets
+├── static/                 # Front-end assets
+│   ├── CSS/                # Stylesheets
+│   ├── Images/             # Static images
+│   └── JS/                 # JavaScript files
+├── templetes/              # Django HTML templates
+│   ├── accounts/           # Authentication templates
+│   └── workspace/          # Dashboard and app templates
+├── uniRAG/                 # Project package configuration
+│   ├── asgi.py             # ASGI entrypoint
+│   ├── settings.py         # Django settings
+│   ├── urls.py             # Project URL routing
+│   ├── wsgi.py             # WSGI entrypoint
+│   └── __init__.py
+├── database.sql            # MySQL database schema script
+├── manage.py               # Django management entrypoint
+├── requirements.txt        # Python package dependencies
+├── README.md               # Project documentation
+└── .gitignore              # Git ignore rules
 ```
 
 ---
