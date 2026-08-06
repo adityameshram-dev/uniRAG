@@ -199,6 +199,7 @@ uniRAG/
 │   │   │   ├── loader.py
 │   │   │   ├── metadata_retriever.py
 │   │   │   ├── query_embedder.py
+│   │   │   ├── rag_service.py
 │   │   │   ├── reranker.py
 │   │   │   ├── search.py
 │   │   │   ├── llm/        # LLM integration helpers
@@ -206,9 +207,6 @@ uniRAG/
 │   │   │   │   └── __init__.py
 │   │   │   ├── prompt/     # Prompt construction logic
 │   │   │   │   ├── prompt_builder.py
-│   │   │   │   └── __init__.py
-│   │   │   ├── services/   # Retrieval service layer
-│   │   │   │   ├── rag_service.py
 │   │   │   │   └── __init__.py
 │   │   │   └── __init__.py
 │   │   ├── vectorstore/    # FAISS index storage logic
@@ -235,11 +233,49 @@ uniRAG/
 │   └── uploads/            # User-uploaded documents and assets
 ├── static/                 # Front-end assets
 │   ├── CSS/                # Stylesheets
+│   │   ├── about.css
+│   │   ├── auth.css
+│   │   ├── common.css
+│   │   ├── dataprivacy.css
+│   │   ├── forgot.css
+│   │   ├── help.css
+│   │   ├── history.css
+│   │   ├── index.css
+│   │   ├── myprofile.css
+│   │   └── settings.css
 │   ├── Images/             # Static images
+│   │   ├── cross.png
+│   │   ├── favicon.ico
+│   │   ├── GitHub.png
+│   │   ├── Google.png
+│   │   ├── LinkedIn.png
+│   │   └── logo/           # Logo images
+│   │       ├── logo2.png
+│   │       ├── logo5.png
+│   │       ├── logo7.png
+│   │       └── logo8.png
 │   └── JS/                 # JavaScript files
+│       ├── about.js
+│       ├── auth.js
+│       ├── dataprivacy.js
+│       ├── forgot.js
+│       ├── help.js
+│       ├── history.js
+│       ├── index.js
+│       ├── myprofile.js
+│       └── settings.js
 ├── templetes/              # Django HTML templates
 │   ├── accounts/           # Authentication templates
+│   │   ├── auth.html
+│   │   └── forgot.html
 │   └── workspace/          # Dashboard and app templates
+│       ├── about.html
+│       ├── dataprivacy.html
+│       ├── help.html
+│       ├── history.html
+│       ├── index.html
+│       ├── myprofile.html
+│       └── settings.html
 ├── uniRAG/                 # Project package configuration
 │   ├── asgi.py             # ASGI entrypoint
 │   ├── settings.py         # Django settings
