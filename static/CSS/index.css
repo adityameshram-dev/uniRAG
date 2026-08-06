@@ -203,6 +203,22 @@ body {
     content: "🔎";
 }
 
+.source-group-icon.icon-document::before {
+    content: "📄";
+}
+
+.source-group-icon.icon-pdf::before {
+    content: "📑";
+}
+
+.source-group-icon.icon-image::before {
+    content: "🖼";
+}
+
+.source-group-icon.icon-audio::before {
+    content: "🎧";
+}
+
 .panel-left {
     position: relative;
     overflow-y: auto;
@@ -634,6 +650,95 @@ body {
     padding: 0;
 }
 
+/* ------------------------------------------------------------------
+ * Markdown-rendered AI answers (scoped to .message-content)
+ * Minimal styling for the elements produced by marked.js so the
+ * existing chat bubble design is preserved and not applied elsewhere.
+ * ------------------------------------------------------------------ */
+.message-content.markdown-body {
+    max-width: min(72%, 640px);
+}
+
+.message-content.markdown-body h1,
+.message-content.markdown-body h2,
+.message-content.markdown-body h3,
+.message-content.markdown-body h4,
+.message-content.markdown-body h5,
+.message-content.markdown-body h6 {
+    margin: 10px 0 6px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: #111827;
+}
+
+.message-content.markdown-body h1 {
+    font-size: 17px;
+}
+
+.message-content.markdown-body h2 {
+    font-size: 15px;
+}
+
+.message-content.markdown-body h3 {
+    font-size: 14px;
+}
+
+.message-content.markdown-body h4 {
+    font-size: 13px;
+}
+
+.message-content.markdown-body h5,
+.message-content.markdown-body h6 {
+    font-size: 12.5px;
+}
+
+.message-content.markdown-body h1:first-child,
+.message-content.markdown-body h2:first-child,
+.message-content.markdown-body h3:first-child {
+    margin-top: 0;
+}
+
+.message-content.markdown-body blockquote {
+    margin: 8px 0;
+    padding: 4px 12px;
+    border-left: 3px solid #c7c1f0;
+    color: #4b5563;
+    background: rgba(109, 91, 208, 0.05);
+    border-radius: 0 6px 6px 0;
+}
+
+.message-content.markdown-body blockquote p {
+    margin: 4px 0;
+}
+
+.message-content.markdown-body table {
+    border-collapse: collapse;
+    margin: 8px 0;
+    width: 100%;
+    font-size: 12px;
+}
+
+.message-content.markdown-body th,
+.message-content.markdown-body td {
+    border: 1px solid #e5e7eb;
+    padding: 5px 9px;
+    text-align: left;
+}
+
+.message-content.markdown-body th {
+    background: #f2f0fb;
+    font-weight: 700;
+    color: #111827;
+}
+
+.message-content.markdown-body strong {
+    font-weight: 700;
+}
+
+.message-content.markdown-body em {
+    font-style: italic;
+}
+
 .typing {
     display: flex;
     align-items: center;
@@ -909,6 +1014,128 @@ body {
     border-radius: 4px;
     padding: 1px 6px;
     flex-shrink: 0;
+}
+
+/* ------------------------------------------------------------------
+ * Source cards (right Sources panel)
+ * Reuses the existing design tokens so the panel feels native to the app.
+ * ------------------------------------------------------------------ */
+.source-card {
+    padding: 11px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fcfdff;
+    margin-bottom: 8px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+    animation: sourceIn .28s ease both;
+    opacity: 0;
+    transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+
+@keyframes sourceIn {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.source-card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
+    border-color: rgba(109, 91, 208, 0.32);
+}
+
+.source-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 7px;
+}
+
+.source-name {
+    font-weight: 600;
+    color: #111827;
+    font-size: 12.5px;
+    word-break: break-word;
+    min-width: 0;
+}
+
+.source-score {
+    flex-shrink: 0;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--violet-dark);
+    background: var(--violet-soft);
+    border-radius: 999px;
+    padding: 2px 8px;
+}
+
+.source-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 7px;
+}
+
+.source-tag {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--text-dim);
+    background: #f2f4f9;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 2px 7px;
+    text-transform: capitalize;
+}
+
+.source-tag.tag-type {
+    color: var(--violet-dark);
+    background: var(--violet-soft);
+    border-color: transparent;
+}
+
+.source-tag.tag-page {
+    color: var(--pdf);
+    background: rgba(227, 79, 79, 0.08);
+    border-color: transparent;
+}
+
+.source-tag.tag-chunk {
+    color: var(--docx);
+    background: rgba(61, 123, 245, 0.08);
+    border-color: transparent;
+}
+
+.source-tag.tag-lang {
+    color: var(--img);
+    background: rgba(47, 168, 106, 0.08);
+    border-color: transparent;
+}
+
+.source-group-icon {
+    margin-right: 2px;
+}
+
+.source-group-icon::before {
+    font-size: 11px;
+}
+
+.source-preview {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--text-dim);
+    display: -webkit-box;
+    line-clamp: 3;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
 .results-body {

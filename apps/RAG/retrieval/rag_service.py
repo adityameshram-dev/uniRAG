@@ -121,6 +121,15 @@ class RAGService:
         # 3. Retrieve metadata for the matched vector ids.
         records = self.metadata_retriever.retrieve(indices[0])
 
+        # 3b. Attach the FAISS L2 distance to each record so the sources
+        # panel can display a similarity score. distances and indices are
+        # both shape (1, n) and correspond 1:1.
+        for i, record in enumerate(records):
+            try:
+                record["_distance"] = float(distances[0][i])
+            except (IndexError, TypeError, ValueError):
+                record["_distance"] = None
+
         # 4. Optional metadata filtering.
         merged_filters: dict[str, Any] = dict(config.filters)
         if config.user_id is not None:
@@ -172,19 +181,48 @@ class RAGService:
 
     @staticmethod
     def _build_sources(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Return a compact source list (deduplicated by file name)."""
+        """Return a compact, enriched source list for the Sources panel.
+
+        Each entry maps 1:1 to a distinct retrieved chunk. Entries are
+        deduplicated only when they come from the same file AND the same
+        page AND the same chunk index (i.e. truly identical), so different
+        pages/chunks of the same document each appear as their own card.
+        """
         sources: list[dict[str, Any]] = []
-        seen: set[str] = set()
+        seen: set[tuple[str, Any, Any]] = set()
         for record in records:
             file_name = record.get("file_name") or record.get("filename") or "Unknown"
-            if file_name in seen:
+            page = record.get("page")
+            chunk_index = record.get("chunk_index")
+
+            # Deduplicate identical (file, page, chunk) triples only.
+            key = (file_name, page, chunk_index)
+            if key in seen:
                 continue
-            seen.add(file_name)
+            seen.add(key)
+
+            # Short preview from the chunk text.
+            text = record.get("text") or record.get("chunk_text") or ""
+            preview = " ".join(str(text).split())
+            if len(preview) > 220:
+                preview = preview[:220].rstrip() + "…"
+
+            # Similarity score derived from the FAISS L2 distance.
+            distance = record.get("_distance")
+            similarity = None
+            if distance is not None:
+                similarity = round(1.0 / (1.0 + float(distance)), 4)
+
             sources.append(
                 {
                     "file_name": file_name,
-                    "page": record.get("page"),
-                    "chunk_id": record.get("chunk_id"),
+                    "document_type": record.get("document_type")
+                    or record.get("extension"),
+                    "page": page,
+                    "chunk_index": chunk_index,
+                    "language": record.get("language"),
+                    "similarity": similarity,
+                    "preview": preview,
                 }
             )
         return sources
@@ -213,3 +251,4 @@ def run_rag(
         )
     service = RAGService()
     return service.answer(query, config)
+
