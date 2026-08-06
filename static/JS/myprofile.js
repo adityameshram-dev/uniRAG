@@ -33,6 +33,18 @@ function showProfileToast(message, type = "success") {
 
         toast.classList.remove("show");
 
+        // Fully remove the toast from the DOM once hidden so it can
+        // never block the profile avatar/dropdown underneath it.
+        setTimeout(() => {
+            if (toast && toast.parentNode) {
+                toast.parentNode.removeChild(toast);
+            }
+            const el = document.getElementById("profileToast");
+            if (el && el.parentNode) {
+                el.parentNode.removeChild(el);
+            }
+        }, 350);
+
     }, 3000);
 
 }

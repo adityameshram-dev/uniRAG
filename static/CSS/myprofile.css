@@ -323,12 +323,12 @@
     font-weight: 500;
 
     opacity: 0;
-
     transform: translateY(-20px);
-
     transition: .3s ease;
-
     z-index: 99999;
+    /* Never allow the toast to intercept clicks (invisible or visible),
+       so it cannot block the profile avatar / dropdown below it. */
+    pointer-events: none;
 
 }
 
