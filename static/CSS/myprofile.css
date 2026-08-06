@@ -183,25 +183,77 @@
 }
 
 
-.change-photo-btn {
+.avatar-wrapper {
+
+    display: flex;
+
+    flex-direction: column;
+
+    align-items: center;
+
+    justify-content: center;
+
+    gap: 16px;
+
+    width: 100%;
 
     margin-top: 12px;
 
-    padding: 10px 18px;
+}
+
+
+.avatar-actions {
+
+    display: flex;
+
+    flex-direction: column;
+
+    gap: 10px;
+
+    align-items: stretch;
+
+    width: min(280px, 100%);
+
+}
+
+
+.change-photo-btn,
+.remove-photo-btn {
+
+    display: inline-flex;
+
+    align-items: center;
+
+    justify-content: center;
+
+    gap: 6px;
+
+    padding: 11px 16px;
 
     border: none;
 
-    border-radius: 8px;
+    border-radius: 10px;
+
+    cursor: pointer;
+
+    font-size: 13.5px;
+
+    font-weight: 600;
+
+    font-family: inherit;
+
+    transition: .2s ease;
+
+}
+
+
+.change-photo-btn {
 
     background: var(--violet, #6d5bd0);
 
     color: white;
 
-    cursor: pointer;
-
-    font-size: 14px;
-
-    transition: .2s;
+    box-shadow: 0 4px 12px rgba(109, 91, 208, .22);
 
 }
 
@@ -210,15 +262,33 @@
 
     opacity: .9;
 
+    transform: translateY(-1px);
+
+}
+
+
+.remove-photo-btn {
+
+    background: rgba(220, 38, 38, .08);
+
+    color: #dc2626;
+
+    border: 1px solid rgba(220, 38, 38, .22);
+
+}
+
+
+.remove-photo-btn:hover {
+
+    background: rgba(220, 38, 38, .14);
+
 }
 
 .avatar-image {
 
     width: 100%;
     height: 100%;
-
     object-fit: cover;
-
     border-radius: 50%;
 
 }
@@ -275,5 +345,194 @@
 .profile-toast.error {
 
     background: #dc2626;
+
+}
+
+/* ==========================================
+   Remove Photo Confirmation Modal
+========================================== */
+
+.confirm-modal {
+
+    position: fixed;
+
+    inset: 0;
+
+    z-index: 100000;
+
+    display: flex;
+
+    align-items: center;
+
+    justify-content: center;
+
+    padding: 16px;
+
+    opacity: 0;
+
+    visibility: hidden;
+
+    pointer-events: none;
+
+    transition: opacity .25s ease, visibility .25s ease;
+
+}
+
+.confirm-modal.open {
+
+    opacity: 1;
+
+    visibility: visible;
+
+    pointer-events: auto;
+
+}
+
+.confirm-modal-backdrop {
+
+    position: absolute;
+
+    inset: 0;
+
+    background: rgba(0, 0, 0, .5);
+
+    backdrop-filter: blur(4px);
+
+}
+
+.confirm-modal-dialog {
+
+    position: relative;
+
+    width: min(400px, 100%);
+
+    background: #fff;
+
+    border-radius: 16px;
+
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .28);
+
+    padding: 26px 24px 22px;
+
+    text-align: center;
+
+    transform: scale(.92) translateY(10px);
+
+    transition: transform .25s ease;
+
+}
+
+.confirm-modal.open .confirm-modal-dialog {
+
+    transform: scale(1) translateY(0);
+
+}
+
+.confirm-modal-icon {
+
+    width: 56px;
+
+    height: 56px;
+
+    margin: 0 auto 14px;
+
+    border-radius: 50%;
+
+    background: rgba(220, 38, 38, .1);
+
+    display: flex;
+
+    align-items: center;
+
+    justify-content: center;
+
+    font-size: 26px;
+
+}
+
+.confirm-modal-dialog h3 {
+
+    margin: 0 0 8px;
+
+    font-size: 18px;
+
+    font-weight: 700;
+
+    color: #111827;
+
+}
+
+.confirm-modal-dialog p {
+
+    margin: 0 0 20px;
+
+    font-size: 14px;
+
+    color: #6b7280;
+
+}
+
+.confirm-modal-actions {
+
+    display: flex;
+
+    gap: 10px;
+
+    justify-content: center;
+
+}
+
+.confirm-modal-actions .secondary-btn,
+.confirm-modal-actions .danger-btn {
+
+    flex: 1;
+
+    padding: 10px 18px;
+
+    border: none;
+
+    border-radius: 10px;
+
+    font-size: 14px;
+
+    font-weight: 600;
+
+    font-family: inherit;
+
+    cursor: pointer;
+
+    transition: .2s ease;
+
+}
+
+.confirm-modal-actions .danger-btn {
+
+    background: #dc2626;
+
+    color: #fff;
+
+}
+
+.confirm-modal-actions .danger-btn:hover {
+
+    background: #b91c1c;
+
+}
+
+:root.dark-theme .confirm-modal-dialog {
+
+    background: #202123;
+
+}
+
+:root.dark-theme .confirm-modal-dialog h3 {
+
+    color: #ececf1;
+
+}
+
+:root.dark-theme .confirm-modal-dialog p {
+
+    color: #9a9ba5;
 
 }

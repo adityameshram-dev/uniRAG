@@ -613,14 +613,19 @@ chatForm.addEventListener("submit", function (e) {
 const profileAvatar = document.getElementById("profileAvatar");
 const profileDropdown = document.getElementById("profileDropdown");
 if (profileAvatar && profileDropdown) {
-    profileAvatar.addEventListener("click", function (event) {
-        event.stopPropagation();
+    document.addEventListener("click", function (event) {
+        const clickedAvatar = event.target.closest("#profileAvatar");
+        const clickedDropdown = event.target.closest("#profileDropdown");
 
-        profileDropdown.classList.toggle("show");
-    });
+        if (clickedAvatar) {
+            event.stopPropagation();
+            profileDropdown.classList.toggle("show");
+            return;
+        }
 
-    document.addEventListener("click", function () {
-        profileDropdown.classList.remove("show");
+        if (!clickedDropdown) {
+            profileDropdown.classList.remove("show");
+        }
     });
 
     profileDropdown.addEventListener("click", function (event) {
@@ -639,9 +644,10 @@ const ProfilePopup = (() => {
     const content = document.getElementById("profileContent");
     const dropdown = document.getElementById("profileDropdown");
 
-    let currentPage = null;
+let currentPage = null;
     let lastFocused = null;
     let requestToken = 0;
+    let closing = false;
 
     if (!overlay || !content) {
         return { open: () => {}, close: () => {} };
@@ -794,7 +800,12 @@ const ProfilePopup = (() => {
             });
     }
 
-    function finishClose() {
+function finishClose() {
+        // Guard so finishClose runs only once even if both the
+        // transitionend listener and the setTimeout fire.
+        if (!closing) return;
+        closing = false;
+
         overlay.dataset.open = "false";
         overlay.classList.remove("closing");
         overlay.setAttribute("aria-hidden", "true");
@@ -807,6 +818,10 @@ const ProfilePopup = (() => {
     }
 
     function close() {
+        // Prevent double-close when a close is already in progress.
+        if (closing) return;
+        closing = true;
+
         if (currentPage) {
             const module = window.UniRAGPopupPages && window.UniRAGPopupPages[currentPage];
             if (module && typeof module.destroy === "function") {

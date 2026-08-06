@@ -1,3 +1,4 @@
+-- Active: 1784260187933@@127.0.0.1@3306@unirag_db
 
 CREATE DATABASE IF NOT EXISTS uniRAG_DB;
 
@@ -15,3 +16,5 @@ CREATE TABLE users (
 SELECT * FROM users;
 
 SELECT * FROM auth_user;
+
+SELECT * FROM accounts_profile;

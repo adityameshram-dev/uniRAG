@@ -350,6 +350,7 @@ def update_profile(request):
     username = (request.POST.get("username") or "").strip()
     email = (request.POST.get("email") or "").strip()
     profile_image = request.FILES.get("profile_image")
+    remove_photo = request.POST.get("remove_photo") in ("1", "true", "yes", "on")
 
     errors = []
 
@@ -371,49 +372,59 @@ def update_profile(request):
     if errors:
         return JsonResponse({"success": False, "errors": errors}, status=400)
 
+    # Update core user fields
     user.first_name = first_name
     user.last_name = last_name
     user.username = username
     user.email = email
     user.save()
 
-    # Save profile image
-    profile_image = request.FILES.get("profile_image")
+    from apps.accounts.models import UserProfile
 
+    profile, _ = UserProfile.objects.get_or_create(user=user)
+
+    photo_removed = False
+
+    # Explicit user action to remove the existing photo
+    if remove_photo and profile.profile_image:
+        profile.profile_image.delete(save=False)
+        profile.profile_image = None
+        profile.save(update_fields=["profile_image"])
+        photo_removed = True
+
+    # Save a newly uploaded photo
     if profile_image:
-        profile, created = user.profile.__class__.objects.get_or_create(
-            user=user
-        )
-
         profile.profile_image = profile_image
-        profile.save()
+        profile.save(update_fields=["profile_image"])
+        profile.refresh_from_db()
 
     _log_activity(request, "search", "Profile", "Updated profile")
 
+    current_image = None
+    if not photo_removed and profile.profile_image and profile.profile_image.name:
+        current_image = profile.profile_image.url
+
     return JsonResponse(
-    {
-        "success": True,
-        "message": "Profile updated successfully.",
-        "profile": {
-            "first_name": user.first_name,
-            "last_name": user.last_name,
-            "full_name": user.get_full_name(),
-            "username": user.username,
-            "email": user.email,
-            "profile_image": (
-                 user.profile.profile_image.url
-                 if hasattr(user, "profile") and user.profile.profile_image
-                 else None
-       ),
-            "date_joined": user.date_joined.strftime("%d %b %Y"),
-            "last_login": (
-                user.last_login.strftime("%d %b %Y")
-                if user.last_login
-                else "-"
-            ),
-        },
-    }
-)
+        {
+            "success": True,
+            "message": "Profile updated successfully.",
+            "profile": {
+                "first_name": user.first_name,
+                "last_name": user.last_name,
+                "full_name": user.get_full_name(),
+                "username": user.username,
+                "email": user.email,
+                "profile_image": current_image,
+                "photo_removed": photo_removed,
+                "date_joined": user.date_joined.strftime("%d %b %Y"),
+                "last_login": (
+                    user.last_login.strftime("%d %b %Y")
+                    if user.last_login
+                    else "-"
+                ),
+            },
+        }
+    )
 
 
 @login_required
@@ -441,7 +452,6 @@ def change_password(request):
         )
 
     user.set_password(new_password)
-    user.save()
     update_session_auth_hash(request, user)
 
     _log_activity(request, "search", "Profile", "Changed password")

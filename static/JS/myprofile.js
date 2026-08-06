@@ -44,6 +44,79 @@ function showProfileToast(message, type = "success") {
     }
 
 
+    // Build the initials avatar fallback markup
+    function initialsAvatar(fullName) {
+
+        const name = (fullName || "").trim();
+
+        let initials = "?";
+
+        if (name) {
+
+            const parts = name.split(/\s+/);
+
+            if (parts.length >= 2) {
+
+                initials = (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+
+            } else {
+
+                initials = name.slice(0, 2).toUpperCase();
+
+            }
+
+        }
+
+        return `<span class="avatar-text">${initials}</span>`;
+
+    }
+
+
+    // Update the avatar preview inside a given container (avatar element)
+    function setAvatar(avatarEl, isPresent, imageUrl, fullName) {
+
+        if (!avatarEl) return;
+
+        if (isPresent && imageUrl) {
+
+            const cacheBusted = imageUrl + (imageUrl.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now();
+
+            avatarEl.innerHTML = `<img src="${cacheBusted}" class="avatar-image" onerror="this.style.display='none';">`;
+
+        } else {
+
+            avatarEl.innerHTML = initialsAvatar(fullName);
+
+        }
+
+    }
+
+
+// Centralized avatar refresh after save/remove
+    function refreshAvatars(container, profile) {
+
+        // Fall back to username when full name is empty so initials still display
+        const displayName = (profile.full_name || "").trim() || profile.username || "";
+
+        const fullName = displayName;
+
+        const hasImage = !!profile.profile_image;
+
+        // view mode preview
+        setAvatar(container.querySelector("#profileAvatarPreview"), hasImage, profile.profile_image, fullName);
+
+        // edit mode preview
+        setAvatar(container.querySelector("#editAvatarPreview"), hasImage, profile.profile_image, fullName);
+
+        // top navbar avatar
+        setAvatar(document.querySelector("#profileAvatar"), hasImage, profile.profile_image, fullName);
+
+        // dropdown avatar (if present)
+        setAvatar(document.querySelector("#profileDropdown .dropdown-avatar"), hasImage, profile.profile_image, fullName);
+
+    }
+
+
     window.UniRAGPopupPages.myprofile = {
 
 
@@ -52,6 +125,11 @@ function showProfileToast(message, type = "success") {
             const changePhotoBtn = container.querySelector("#changePhotoBtn");
             const photoInput = container.querySelector("#profilePhotoInput");
             const editAvatar = container.querySelector("#editAvatarPreview");
+            const removePhotoBtn = container.querySelector("#removePhotoBtn");
+            const removeModal = container.querySelector("#removePhotoModal");
+            const confirmRemoveBtn = container.querySelector("#confirmRemovePhotoBtn");
+
+            let pendingRemove = false;
 
 
             if (changePhotoBtn && photoInput) {
@@ -82,6 +160,10 @@ function showProfileToast(message, type = "success") {
 
                             }
 
+                            // A new photo is pending, so cancel any pending remove flag
+                            pendingRemove = false;
+
+                            if (removePhotoBtn) removePhotoBtn.style.display = "inline-flex";
 
                         };
 
@@ -89,6 +171,68 @@ function showProfileToast(message, type = "success") {
                         reader.readAsDataURL(file);
 
                     }
+
+                });
+
+            }
+
+
+            // ---- Remove Photo confirmation modal ----
+            function openRemoveModal() {
+
+                if (removeModal) removeModal.classList.add("open");
+
+            }
+
+            function closeRemoveModal() {
+
+                if (removeModal) removeModal.classList.remove("open");
+
+            }
+
+            if (removePhotoBtn) {
+
+                removePhotoBtn.addEventListener("click", function () {
+
+                    openRemoveModal();
+
+                });
+
+            }
+
+            // Close buttons / backdrop
+            if (removeModal) {
+
+                removeModal.querySelectorAll("[data-close-remove-modal]").forEach(function (el) {
+
+                    el.addEventListener("click", closeRemoveModal);
+
+                });
+
+            }
+
+            if (confirmRemoveBtn) {
+
+                confirmRemoveBtn.addEventListener("click", function () {
+
+                    closeRemoveModal();
+
+                    pendingRemove = true;
+
+                    // Clear the selected file (if any) since we are removing the photo
+                    if (photoInput) photoInput.value = "";
+
+                    // Immediately show initials in the edit preview
+                    const fullName = container.querySelector("#firstName")?.value || "";
+
+                    const profileObj = {
+                        full_name: fullName.trim(),
+                        profile_image: ""
+                    };
+
+                    setAvatar(editAvatar, false, null, profileObj.full_name);
+
+                    showProfileToast("Photo will be removed when you save changes.", "success");
 
                 });
 
@@ -183,10 +327,16 @@ function showProfileToast(message, type = "success") {
                     const formData = new FormData();
 
 
-                    const photoFile = container.querySelector("#profilePhotoInput").files[0];
+const photoFile = container.querySelector("#profilePhotoInput").files[0];
 
                     if (photoFile) {
                         formData.append("profile_image", photoFile);
+                    }
+
+
+                    // If the user confirmed removal, send the remove_photo flag
+                    if (pendingRemove) {
+                        formData.append("remove_photo", "1");
                     }
 
 
@@ -242,48 +392,31 @@ function showProfileToast(message, type = "success") {
                         .then(data => {
 
 
-
                             if (data.success) {
 
+                                console.log("IMAGE URL FROM BACKEND:", data.profile.profile_image);
 
                                 console.log(
                                     "Profile updated",
                                     data.profile
                                 );
 
-                                const profile = data.profile;
+const profile = data.profile;
 
 
-                                const avatarPreview = container.querySelector("#profileAvatarPreview");
+                                // Refresh ALL avatars (view, edit, top navbar, dropdown)
+                                refreshAvatars(container, profile);
 
 
-                                if (profile.profile_image && avatarPreview) {
-
-                                    const imageURL = profile.profile_image + "?t=" + new Date().getTime();
-
-
-                                    avatarPreview.innerHTML = `
-        <img src="${imageURL}" class="avatar-image">
-    `;
-
+                                // Update the remove-photo button visibility
+                                if (removePhotoBtn) {
+                                    removePhotoBtn.style.display = profile.profile_image ? "inline-flex" : "none";
                                 }
 
 
-                                // top navbar avatar update
-
-                                const topAvatar = document.querySelector("#profileAvatar");
-
-
-                                if (profile.profile_image && topAvatar) {
-
-                                    const imageURL = profile.profile_image + "?t=" + new Date().getTime();
-
-
-                                    topAvatar.innerHTML = `
-        <img src="${imageURL}" class="avatar-image">
-    `;
-
-                                }
+// Reset pending state after a successful save
+                                pendingRemove = false;
+                                if (photoInput) photoInput.value = "";
 
 
                                 // Update View Mode
