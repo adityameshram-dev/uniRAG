@@ -1,2 +1,0 @@
-"""Chat API application package."""
-
