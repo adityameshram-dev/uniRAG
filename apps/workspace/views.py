@@ -14,7 +14,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from apps.workspace.exceptions import UploadSaveError, UploadValidationError
 from apps.workspace.services.upload_service import UploadService
-from apps.RAG.retrieval.services.rag_service import RAGService, RAGConfig
+from apps.RAG.retrieval.rag_service import RAGService, RAGConfig
 from apps.RAG.retrieval.exceptions import (
     RetrievalError,
     EmbeddingError,
