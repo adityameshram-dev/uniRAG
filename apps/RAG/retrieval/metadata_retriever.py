@@ -1,30 +1,3 @@
-"""
-Step 3 — Metadata retriever.
-
-Maps FAISS indices to human-usable metadata records.
-
-Input
------
-A list (or numpy array) of integer FAISS vector ids.
-
-Output
-------
-A list of dicts shaped like::
-
-    [
-        {
-            "text": "...",
-            "page": 3,
-            "file_name": "...",
-            "chunk_id": 12,
-            ... any extra fields from the stored metadata ...
-        }
-    ]
-
-Invalid indices (missing from the metadata store) are skipped and logged,
-never silently raising mid-pipeline.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -58,20 +31,7 @@ class MetadataRetriever:
         self.loader = loader if loader is not None else get_index_loader()
 
     def retrieve(self, indices: Any) -> list[dict[str, Any]]:
-        """
-        Convert FAISS indices to enriched metadata records.
 
-        Parameters
-        ----------
-        indices : iterable of ints
-            Vector ids returned by a FAISS search (e.g. ``indices[0]``).
-
-        Returns
-        -------
-        list[dict[str, Any]]
-            Records in the same order as ``indices``; records whose id is
-            missing/invalid are skipped.
-        """
         if indices is None:
             return []
 

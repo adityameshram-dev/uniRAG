@@ -1,21 +1,3 @@
-"""
-Step 1 — Loader.
-
-Responsible for loading the FAISS index and metadata dictionary from disk.
-
-Design goals
-------------
-* **Reuse** the existing ``FAISSStore`` class for path/dimension handling.
-* **Lazy load** — the index/metadata are only read from disk on first use.
-* **Cache** the loaded objects so repeated queries do not re-read files
-  (keeps memory low and avoids repeated FAISS load cost).
-* **Self-heal** — detect when the on-disk index/metadata change (e.g. after
-  a new document is indexed) and reload automatically so multi-document
-  retrieval always sees every uploaded document.
-* **Validate** files exist and are non-empty before use.
-* **Meaningful errors** via :mod:`apps.RAG.retrieval.exceptions`.
-"""
-
 from __future__ import annotations
 
 import json
@@ -39,18 +21,6 @@ DEFAULT_METADATA_PATH = os.path.join(DEFAULT_STORE_PATH, "metadata.json")
 
 
 class IndexLoader:
-    """
-    Lazy, cached loader for the FAISS index and its metadata.
-
-    Attributes
-    ----------
-    index_path : str
-        Absolute/relative path to the FAISS index file.
-    metadata_path : str
-        Absolute/relative path to the metadata JSON file.
-    dimension : int
-        Vector dimension of the index (used to validate query embeddings).
-    """
 
     _instance: "IndexLoader | None" = None
 
@@ -100,18 +70,6 @@ class IndexLoader:
         logger.debug("IndexLoader cache cleared; next access will reload.")
 
     def ensure_fresh(self) -> None:
-        """
-        Refresh the cached index/metadata when the on-disk store changed.
-
-        The FAISS index and metadata are cached for performance. Without a
-        reload signal, a newly indexed document would be invisible to later
-        queries (the multi-document retrieval bug). This method compares the
-        on-disk vector count against the cached count and reloads whenever
-        they differ, so the loader is always aligned with disk.
-
-        This is cheap when nothing changed (one ``ntotal`` read) and only
-        triggers a full reload when new vectors were actually added.
-        """
         if self._index is None and self._metadata is None:
             # Nothing loaded yet; first access will load normally.
             return
@@ -233,14 +191,7 @@ def get_index_loader(
     metadata_path: str = DEFAULT_METADATA_PATH,
     dimension: int = 384,
 ) -> IndexLoader:
-    """
-    Return a shared (singleton) :class:`IndexLoader`.
 
-    Reusing one loader keeps the FAISS index + metadata cached across
-    queries, which avoids repeatedly loading files from disk. The loader
-    self-heals: if the on-disk store changed since the cache was built, the
-    cache is refreshed automatically so every upload is visible to retrieval.
-    """
     if IndexLoader._instance is None:
         IndexLoader._instance = IndexLoader(
             index_path=index_path,

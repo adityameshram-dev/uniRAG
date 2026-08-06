@@ -1,21 +1,3 @@
-"""
-Step 6 — Context builder.
-
-Merges retrieved metadata records into a single context string that is later
-injected into the LLM prompt.
-
-Guarantees
-----------
-* Deduplicates identical chunk texts *within the same file* (keeps the first
-  occurrence). Chunks from **different files are never treated as duplicates**
-  even if their text overlaps, so multiple uploaded documents always
-  contribute to the context.
-* Preserves retrieval order (ranked by the retriever), while capping each
-  file's contribution so a single document cannot monopolise the context.
-* Bounds the total context size to protect the LLM prompt window.
-* Never mutates the input records.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -26,24 +8,6 @@ logger = logging.getLogger(__name__)
 
 
 class ContextBuilder:
-    """
-    Build a bounded, de-duplicated, multi-document context string.
-
-    Parameters
-    ----------
-    max_chars : int
-        Soft cap on the total context size in characters. The builder stops
-        adding chunks once this limit is reached.
-    max_chunks_per_file : int or None
-        Maximum number of chunks taken from any single file. When set, the
-        builder reserves room for other documents so the context is not
-        monopolised by one file.
-    include_metadata : bool
-        When True, each chunk is prefixed with a small citation line
-        (file name + page + chunk id).
-    separator : str
-        The string placed between chunks.
-    """
 
     def __init__(
         self,
@@ -58,21 +22,7 @@ class ContextBuilder:
         self.separator = separator
 
     def build(self, records: list[dict[str, Any]]) -> str:
-        """
-        Merge records into one context string.
 
-        Parameters
-        ----------
-        records : list of dict
-            Records as produced by :class:`MetadataRetriever`. Each must have
-            a ``text`` field; optional ``file_name`` / ``page`` / ``chunk_id``
-            are used for the citation prefix.
-
-        Returns
-        -------
-        str
-            The final context string (possibly empty).
-        """
         if not records:
             logger.info("Context builder received no records; empty context.")
             return ""
