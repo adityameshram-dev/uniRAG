@@ -1,17 +1,3 @@
-"""
-Step 4 — Optional metadata filters.
-
-Modular predicates that can filter retrieved metadata records by:
-
-* ``user_id``    — records that belong to a specific user.
-* ``document``   — records from a specific document (by filename/stored name).
-* ``file type``  — records from a specific file type (pdf/docx/image/audio).
-
-Every filter is a pure function returning a boolean, and the pipeline applies
-them only when the corresponding key is supplied. This keeps filtering modular
-and trivial to extend with new predicate functions.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -67,21 +53,7 @@ FILTER_REGISTRY: dict[str, FilterPredicate] = {
 
 
 def build_filter(filters: dict[str, Any] | None) -> FilterPredicate | None:
-    """
-    Build a combined predicate from a filters dict.
 
-    Parameters
-    ----------
-    filters : dict, optional
-        Example: ``{"user_id": 4, "document": "report.pdf",
-        "file_type": "pdf"}``
-
-    Returns
-    -------
-    Callable or None
-        A predicate that ANDs all provided filters, or ``None`` when no
-        filters are supplied (meaning "keep everything").
-    """
     if not filters:
         return None
 
@@ -113,11 +85,7 @@ def apply_filters(
     records: list[dict[str, Any]],
     filters: dict[str, Any] | None,
 ) -> list[dict[str, Any]]:
-    """
-    Filter a list of metadata records using the provided filters.
 
-    Records that fail the combined predicate are removed. Order is preserved.
-    """
     if not filters:
         return records
 

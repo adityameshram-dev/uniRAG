@@ -1,11 +1,3 @@
-"""
-Custom exception hierarchy for the retrieval pipeline.
-
-Every error raised by the retrieval + generation flow subclasses
-:class:`RetrievalError` so callers can catch one base type and still
-differentiate between specific failure modes.
-"""
-
 from __future__ import annotations
 
 

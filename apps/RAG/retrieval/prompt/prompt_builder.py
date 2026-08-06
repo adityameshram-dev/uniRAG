@@ -1,43 +1,32 @@
-"""
-Step 7 — Prompt builder.
-
-Constructs the prompt sent to the LLM with this structure:
-
-    System instructions
-    Retrieved context
-    User question
-    Answer (left open for the model)
-
-The prompt explicitly instructs the model to answer **only** from the
-provided context and to state when the context does not contain an answer.
-"""
-
 from __future__ import annotations
 
 import logging
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SYSTEM_PROMPT = (
-    "You are an expert assistant analyzing document context. "
-    "Answer the user's question accurately using ONLY the provided context retrieved from the uploaded document."
-    "If the answer cannot be found in the context, explicitly state: I cannot find the answer to this question in the uploaded document."
-)
+DEFAULT_SYSTEM_PROMPT = """
+You are a Retrieval-Augmented Generation (RAG) assistant.
+
+Rules:
+
+1. Answer ONLY from the retrieved document context.
+
+2. Never use your own knowledge.
+
+3. If the answer is not present in the context, reply exactly:
+
+"I cannot find the answer to this question in the uploaded document."
+
+4. Do not invent facts.
+
+5. If the context contains conflicting information,
+mention the conflict.
+
+6. Keep answers concise and accurate.
+"""
 
 
 class PromptBuilder:
-    """
-    Build a structured RAG prompt.
-
-    Parameters
-    ----------
-    system_prompt : str
-        Instructions prepended to every prompt.
-    max_context_chars : int
-        Passed to the context builder (see :mod:`context_builder`).
-    include_context_metadata : bool
-        Passed to the context builder (see :mod:`context_builder`).
-    """
 
     def __init__(
         self,
@@ -54,21 +43,7 @@ class PromptBuilder:
         question: str,
         context: str,
     ) -> str:
-        """
-        Compose the full prompt.
-
-        Parameters
-        ----------
-        question : str
-            The user's query.
-        context : str
-            The retrieved context (may be empty).
-
-        Returns
-        -------
-        str
-            The complete prompt string.
-        """
+    
         sections: list[str] = [
             f"<system>\n{self.system_prompt}\n</system>",
         ]
