@@ -1,4 +1,4 @@
-import uuid
+import logging
 from datetime import datetime
 from pathlib import Path
 
@@ -14,6 +14,15 @@ from django.views.decorators.http import require_GET, require_POST
 
 from apps.workspace.exceptions import UploadSaveError, UploadValidationError
 from apps.workspace.services.upload_service import UploadService
+from apps.RAG.retrieval.services.rag_service import RAGService, RAGConfig
+from apps.RAG.retrieval.exceptions import (
+    RetrievalError,
+    EmbeddingError,
+    LLMConnectionError,
+    LLMTimeoutError,
+)
+
+logger = logging.getLogger(__name__)
 
 User = get_user_model()
 
@@ -43,6 +52,28 @@ DEFAULT_PRIVACY = {
     "functionalCookies": True,
     "analyticsCookies": False,
 }
+
+
+# ------------------------------------------------------------------
+# Activity log helper (session-backed, no extra DB tables)
+# ------------------------------------------------------------------
+def _log_activity(request, activity_type, title, meta=""):
+    try:
+        log = request.session.get("uni_activity", [])
+        log.insert(
+            0,
+            {
+                "type": activity_type,
+                "title": title,
+                "meta": meta,
+                "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            },
+        )
+        request.session["uni_activity"] = log[:100]
+        request.session.modified = True
+    except Exception:
+        # Logging must never break core upload/workflow functionality.
+        pass
 
 
 # ------------------------------------------------------------------
@@ -106,6 +137,7 @@ def upload(request):
 @login_required
 @require_POST
 def remove_file(request):
+    """Remove an uploaded file from backend storage and session."""
     stored_name = request.POST.get("stored_name")
     if not stored_name:
         return JsonResponse({"success": False, "error": "No stored_name provided."}, status=400)
@@ -125,6 +157,7 @@ def remove_file(request):
 @login_required
 @require_POST
 def done(request):
+    """Start extraction for all remaining uploaded files."""
     payload = UploadService.process_done(request)
     status = 200 if payload["success"] else 400
     if payload.get("success"):
@@ -164,7 +197,66 @@ def myprofile(request):
 
 @login_required
 def settings(request):
+    # Settings is now a modal included in the workspace home page.
+    # Keep the old URL working by redirecting to the home page
+    # where the modal lives, instead of rendering a bare fragment.
     return redirect("workspace")
+
+
+@login_required
+@require_POST
+def chat(request):
+    """
+    Answer a user question using the full RAG pipeline.
+
+    The view is a thin adapter around ``RAGService`` — all retrieval and
+    generation logic lives in ``apps.RAG.retrieval.services.rag_service``.
+
+    Request body (form data): ``question``, optional ``top_k``.
+    """
+    question = (request.POST.get("question") or "").strip()
+    if not question:
+        return JsonResponse({"success": False, "error": "No question provided."}, status=400)
+
+    try:
+        top_k_raw = request.POST.get("top_k", "").strip()
+        top_k = int(top_k_raw) if top_k_raw else 5
+    except ValueError:
+        return JsonResponse({"success": False, "error": "top_k must be an integer."}, status=400)
+
+    config = RAGConfig(
+        top_k=max(1, min(top_k, 20)),
+        user_id=request.user.id if request.user.is_authenticated else None,
+    )
+
+    try:
+        result = RAGService().answer(question, config)
+    except EmbeddingError as exc:
+        logger.exception("Embedding failed for user %s", request.user.id)
+        return JsonResponse({"success": False, "error": str(exc)}, status=500)
+    except LLMConnectionError as exc:
+        logger.exception("Ollama offline for user %s", request.user.id)
+        return JsonResponse(
+            {"success": False, "error": "LLM backend offline. Please check that Ollama is running."},
+            status=503,
+        )
+    except LLMTimeoutError as exc:
+        logger.exception("Ollama timed out for user %s", request.user.id)
+        return JsonResponse(
+            {"success": False, "error": "LLM backend timed out. Please try again."},
+            status=504,
+        )
+    except RetrievalError as exc:
+        logger.exception("Retrieval failed for user %s", request.user.id)
+        return JsonResponse({"success": False, "error": str(exc)}, status=500)
+    except Exception as exc:  # noqa: BLE001 - last-resort guard
+        logger.exception("Unexpected RAG error for user %s", request.user.id)
+        return JsonResponse(
+            {"success": False, "error": "An unexpected error occurred while answering."},
+            status=500,
+        )
+
+    return JsonResponse({"success": True, **result})
 
 
 # ------------------------------------------------------------------
@@ -212,28 +304,6 @@ def profile_page(request, page_name):
             "profile_image_exists": profile_image_exists
         }
     )
-
-# ------------------------------------------------------------------
-# Activity log helper (session-backed, no extra DB tables)
-# ------------------------------------------------------------------
-def _log_activity(request, activity_type, title, meta=""):
-    try:
-        log = request.session.get("uni_activity", [])
-        log.insert(
-            0,
-            {
-                "type": activity_type,
-                "title": title,
-                "meta": meta,
-                "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            },
-        )
-        request.session["uni_activity"] = log[:100]
-        request.session.modified = True
-    except Exception:
-        # Logging must never break core upload/workflow functionality.
-        pass
-
 
 # ------------------------------------------------------------------
 # My Profile + Edit Profile
@@ -349,6 +419,22 @@ def change_password(request):
     return JsonResponse({"success": True})
 
 
+def _clear_user_files(request):
+    uploaded_files = request.session.get("uploaded_files", [])
+    for rec in uploaded_files:
+        file_path = Path(settings.MEDIA_ROOT) / rec.get("path", "")
+        try:
+            if file_path.exists():
+                file_path.unlink()
+        except OSError:
+            pass
+    request.session["uploaded_files"] = []
+    request.session["uni_activity"] = []
+    request.session["uni_privacy"] = DEFAULT_PRIVACY
+    request.session["uni_settings"] = DEFAULT_SETTINGS
+    request.session.modified = True
+
+
 @login_required
 @require_POST
 def delete_account(request):
@@ -365,8 +451,8 @@ def delete_account(request):
 @login_required
 @require_GET
 def get_user_settings(request):
-    settings = request.session.get("uni_settings", DEFAULT_SETTINGS)
-    return JsonResponse({"success": True, "settings": settings})
+    settings_value = request.session.get("uni_settings", DEFAULT_SETTINGS)
+    return JsonResponse({"success": True, "settings": settings_value})
 
 
 @login_required
@@ -379,17 +465,17 @@ def save_user_settings(request):
     if not theme or not font_size or not accent_color:
         return JsonResponse({"success": False, "error": "Missing settings."}, status=400)
 
-    settings = {
+    settings_value = {
         "theme": theme,
         "font_size": font_size,
         "accent_color": accent_color,
     }
-    request.session["uni_settings"] = settings
+    request.session["uni_settings"] = settings_value
     request.session.modified = True
 
     _log_activity(request, "search", "Settings", "Updated settings")
 
-    return JsonResponse({"success": True, "settings": settings})
+    return JsonResponse({"success": True, "settings": settings_value})
 
 
 # ------------------------------------------------------------------
@@ -442,13 +528,12 @@ def save_privacy(request):
     return JsonResponse({"success": True, "privacy": privacy})
 
 
+# ------------------------------------------------------------------
+# Data download
+# ------------------------------------------------------------------
 @login_required
 @require_GET
 def download_data(request):
-    from pathlib import Path
-
-    from django.conf import settings
-
     user = request.user
     uploaded_files = request.session.get("uploaded_files", [])
 
@@ -480,26 +565,6 @@ def download_data(request):
     response = JsonResponse(data)
     response["Content-Disposition"] = 'attachment; filename="uniraq_data.json"'
     return response
-
-
-def _clear_user_files(request):
-    from pathlib import Path
-
-    from django.conf import settings
-
-    uploaded_files = request.session.get("uploaded_files", [])
-    for rec in uploaded_files:
-        file_path = Path(settings.MEDIA_ROOT) / rec.get("path", "")
-        try:
-            if file_path.exists():
-                file_path.unlink()
-        except OSError:
-            pass
-    request.session["uploaded_files"] = []
-    request.session["uni_activity"] = []
-    request.session["uni_privacy"] = DEFAULT_PRIVACY
-    request.session["uni_settings"] = DEFAULT_SETTINGS
-    request.session.modified = True
 
 
 @login_required

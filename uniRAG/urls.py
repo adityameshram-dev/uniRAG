@@ -24,6 +24,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('', auth_view, name='login'),
     path('workspace/', include('apps.workspace.urls')),
+    path('api/chat/', include('apps.chat.urls')),
     path('logout/', logout_view, name='logout'),
     path('forgot-password/',forgot_view, name='forgot')
 ]

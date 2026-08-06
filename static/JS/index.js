@@ -449,55 +449,57 @@ function askQuestion(question) {
     chatInput.disabled = true;
     appendUserMessage(question);
     showTyping();
-    setTimeout(() => {
-        removeTyping();
-        const response = `
-            <h4>Answer</h4>
-            <p>
-                Based on the indexed knowledge base,
-                UniRAG retrieved the most relevant
-                information for your query.
-            </p>
-            <ul>
-                <li>Semantic search completed successfully.</li>
-                <li>Relevant documents were matched.</li>
-                <li>Images and audio transcripts were analysed.</li>
-                <li>Highest ranked sources are displayed.</li>
-            </ul>
-        `;
-        appendBotMessage(response);
-        state.results = {
-            documents: [
-                {
-                    title: "Research_Report.pdf",
-                    page: "Page 6",
-                    score: "96%"
-                },
-                {
-                    title: "Meeting_Notes.docx",
-                    page: "Page 11",
-                    score: "91%"
-                }
-            ],
-            images: [
-                {
-                    title: "architecture.png",
-                    score: "93%"
-                }
-            ],
-            audio: [
-                {
-                    title: "meeting_audio.mp3",
-                    time: "01:18:42",
-                    score: "90%"
-                }
-            ]
-        };
-        renderResults();
-        state.isProcessing = false;
-        chatInput.disabled = false;
-        chatInput.focus();
-    }, 1200);
+
+    const formData = new FormData();
+    formData.append("question", question);
+    formData.append("top_k", "5");
+
+    fetch("/workspace/chat/", {
+        method: "POST",
+        body: formData,
+        headers: {
+            "X-CSRFToken": csrftoken
+        }
+    })
+        .then(response => response.json())
+        .then(data => {
+            removeTyping();
+            if (!data.success) {
+                appendBotMessage(
+                    `<h4>Error</h4><p>${escapeHtml(data.error || "Something went wrong.")}</p>`
+                );
+                return;
+            }
+            appendBotMessage(`<h4>Answer</h4><p>${escapeHtml(data.answer || "No answer.")}</p>`);
+
+            const sources = data.sources || [];
+            if (sources.length) {
+                appendBotMessage(
+                    `<h4>Sources</h4><ul>${sources.map(s =>
+                        `<li>${escapeHtml(s.file_name)}${s.page ? ` — Page ${s.page}` : ""}</li>`
+                    ).join("")}</ul>`
+                );
+            }
+            renderResults();
+        })
+        .catch(error => {
+            console.error("Chat error:", error);
+            removeTyping();
+            appendBotMessage(
+                `<h4>Error</h4><p>Could not reach the server. Please try again.</p>`
+            );
+        })
+        .finally(() => {
+            state.isProcessing = false;
+            chatInput.disabled = false;
+            chatInput.focus();
+        });
+}
+
+function escapeHtml(text) {
+    const div = document.createElement("div");
+    div.textContent = text == null ? "" : String(text);
+    return div.innerHTML;
 }
 function renderResults() {
     if (!state.results) {

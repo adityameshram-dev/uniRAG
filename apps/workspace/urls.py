@@ -8,6 +8,7 @@ from .views import (
     about,
     myprofile,
     settings,
+    chat,
     profile_page,
     profile_data,
     update_profile,
@@ -31,6 +32,7 @@ urlpatterns = [
     path("about/", about, name="about"),
     path("myprofile/", myprofile, name="myprofile"),
     path("settings/", settings, name="settings"),
+    path("chat/", chat, name="workspace_chat"),
     # Dynamic profile popup fragments
     path("page/<str:page_name>/", profile_page, name="profile_page"),
     # Profile APIs

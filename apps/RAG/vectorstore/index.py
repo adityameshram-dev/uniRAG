@@ -1,8 +1,34 @@
 import os
 import json
+import logging
 import numpy as np
 
 from .faiss_store import FAISSStore
+
+logger = logging.getLogger(__name__)
+
+
+def invalidate_index_loader() -> None:
+    """Drop the retrieval loader cache so the next query sees new vectors.
+
+    Called after indexing so the shared ``IndexLoader`` singleton reloads
+    from disk on the next retrieval. This is the key fix for the
+    multi-document retrieval bug: without it, a newly uploaded document
+    would be invisible to chat even though it is on disk.
+    """
+    try:
+        from apps.RAG.retrieval.loader import IndexLoader
+
+        if IndexLoader._instance is not None:
+            IndexLoader._instance.reload()
+            logger.info("IndexLoader cache invalidated after indexing.")
+    except Exception as exc:  # noqa: BLE001 - invalidation is best-effort
+        logger.warning(
+            "Could not invalidate IndexLoader cache (%s). %s",
+            type(exc).__name__,
+            exc,
+        )
+
 
 class VectorIndexer:
 
@@ -35,6 +61,9 @@ class VectorIndexer:
             all_metadata[str(start_id + i)] = metadata
         self._write_all_metadata(all_metadata)
 
+        # Ensure the retrieval loader picks up the newly added vectors.
+        invalidate_index_loader()
+
     def save_metadata(self, vector_id, metadata):
         all_metadata = self._load_all_metadata()
         all_metadata[str(vector_id)] = metadata
@@ -53,11 +82,34 @@ class VectorIndexer:
                 f"{self.store.dimension}."
             )
 
-    def _load_all_metadata(self):
-        if os.path.exists(self.metadata_path):
+    def _load_all_metadata(self) -> dict:
+        """Load metadata dict (keyed by str vector id) from disk.
+
+        Returns an empty dict when the file is missing, empty, or corrupt so
+        that indexing can still recover and rewrite a valid metadata file.
+        """
+        if not os.path.exists(self.metadata_path):
+            return {}
+
+        try:
             with open(self.metadata_path, "r", encoding="utf-8") as file:
-                return json.load(file)
-        return {}
+                data = json.load(file)
+        except (json.JSONDecodeError, OSError) as exc:
+            logger.warning(
+                "metadata.json unreadable (%s); treating as empty. %s",
+                type(exc).__name__,
+                exc,
+            )
+            return {}
+
+        if not isinstance(data, dict):
+            logger.warning(
+                "metadata.json root is %s, expected dict; treating as empty.",
+                type(data).__name__,
+            )
+            return {}
+
+        return data
 
     def _write_all_metadata(self, all_metadata):
         folder_path = os.path.dirname(self.metadata_path)
@@ -97,8 +149,10 @@ class VectorIndexer:
             all_metadata[str(start_id + i)] = metadata
         self._write_all_metadata(all_metadata)
 
+        # Ensure the retrieval loader picks up the newly added vectors.
+        invalidate_index_loader()
+
         return list(range(start_id, start_id + len(metadata_list)))
 
     def get_total_vectors(self):
         return self.index.ntotal
-
