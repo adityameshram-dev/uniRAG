@@ -2,24 +2,32 @@
 
 // Make the Help Center work both as a standalone modal (legacy) and as a
 // dynamic popup fragment loaded into the shared `ProfilePopup` controller.
+//
+// IMPORTANT: In popup mode the shared ProfilePopup (see index.js) strips the
+// outer #helpOverlay / .help-modal wrappers and re-injects the inner content
+// into a normalized .settings-modal-content fragment. So this controller must
+// NOT depend on #helpOverlay being present — it resolves all interactive
+// elements directly against the fragment root instead. (Only the legacy
+// open/close overlay logic requires #helpOverlay.)
 (function () {
     function normalize(text) {
         return String(text || "").toLowerCase().replace(/\s+/g, " ").trim();
     }
 
     function createController(root) {
+        // root is the container that owns the help fragment. It may be the
+        // whole document (legacy standalone modal) or the popup content node.
         const overlay = root.querySelector("#helpOverlay");
-        if (!overlay) return null;
-
-        const closeBtn = overlay.querySelector("#closeHelpBtn");
+        const closeBtn = overlay ? overlay.querySelector("#closeHelpBtn") : null;
         const profileDropdown = document.getElementById("profileDropdown");
-        const faqList = overlay.querySelector("#helpFaqList");
 
-        const searchInput = overlay.querySelector("#helpSearchInput");
-        const searchClear = overlay.querySelector("#helpSearchClear");
-        const searchStatus = overlay.querySelector("#helpSearchStatus");
-        const noResults = overlay.querySelector("#helpNoResults");
-        const noResultsQuery = overlay.querySelector("#helpNoResultsQuery");
+        // Interactive elements are resolved from `root` (works in both modes).
+        const faqList = root.querySelector("#helpFaqList");
+        const searchInput = root.querySelector("#helpSearchInput");
+        const searchClear = root.querySelector("#helpSearchClear");
+        const searchStatus = root.querySelector("#helpSearchStatus");
+        const noResults = root.querySelector("#helpNoResults");
+        const noResultsQuery = root.querySelector("#helpNoResultsQuery");
 
         let lastFocused = null;
         let searchItems = [];
@@ -38,7 +46,10 @@
             listeners.length = 0;
         }
 
+        // ---- Legacy standalone overlay open/close (only when #helpOverlay exists) ----
+
         function openHelp() {
+            if (!overlay) return;
             lastFocused = document.activeElement;
             resetSearch();
 
@@ -54,6 +65,15 @@
         }
 
         function closeHelp() {
+            // In popup mode there is no legacy overlay; delegate to the shared
+            // ProfilePopup controller so the popup closes correctly.
+            if (!overlay) {
+                if (window.ProfilePopup && typeof window.ProfilePopup.close === "function") {
+                    window.ProfilePopup.close();
+                }
+                return;
+            }
+
             overlay.classList.add("closing");
             document.removeEventListener("keydown", trapFocus);
 
@@ -76,7 +96,7 @@
         }
 
         function trapFocus(event) {
-            if (event.key !== "Tab" || overlay.dataset.open !== "true") return;
+            if (event.key !== "Tab" || !overlay || overlay.dataset.open !== "true") return;
             const focusables = overlay.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])');
             if (!focusables.length) return;
             const first = focusables[0];
@@ -92,11 +112,15 @@
 
         if (closeBtn) on(closeBtn, "click", closeHelp);
 
-        on(overlay, "click", function (event) { if (event.target === overlay) closeHelp(); });
+        if (overlay) {
+            on(overlay, "click", function (event) { if (event.target === overlay) closeHelp(); });
+            on(document, "keydown", function (event) { if (event.key === "Escape" && overlay.dataset.open === "true") closeHelp(); });
+        }
 
-        on(document, "keydown", function (event) { if (event.key === "Escape" && overlay.dataset.open === "true") closeHelp(); });
-
-        // FAQ accordion
+// ---- FAQ accordion ----
+        // Behaviour: by default ONLY the question is shown (answers start
+        // collapsed). Each question's ^ chevron toggles ONLY its own answer
+        // independently — click to reveal the answer, click again to hide.
         function openFaqItem(item) {
             const btn = item.querySelector(".help-faq-question");
             const answer = item.querySelector(".help-faq-answer");
@@ -113,28 +137,30 @@
             answer.hidden = true;
             item.classList.remove("open");
         }
+        function collapseAllFaq() {
+            if (!faqList) return;
+            faqList.querySelectorAll(".help-faq-item").forEach(collapseFaqItem);
+        }
         if (faqList) {
             faqList.querySelectorAll(".help-faq-question").forEach(function (btn) {
                 on(btn, "click", function () {
                     const item = btn.closest(".help-faq-item");
+                    if (!item) return;
                     const isOpen = btn.getAttribute("aria-expanded") === "true";
-                    faqList.querySelectorAll(".help-faq-item.open").forEach(function (openItem) {
-                        if (openItem !== item) collapseFaqItem(openItem);
-                    });
                     if (isOpen) collapseFaqItem(item); else openFaqItem(item);
                 });
             });
         }
 
-        // Search
+        // ---- Search ----
         function cacheSearchData() {
             searchItems = [];
             sections = [];
-            const items = overlay.querySelectorAll("[data-search-item]");
+            const items = root.querySelectorAll("[data-search-item]");
             items.forEach(function (item) {
                 searchItems.push({ el: item, text: normalize(item.getAttribute("data-search-item")), section: item.closest(".help-section") });
             });
-            overlay.querySelectorAll(".help-section").forEach(function (section) {
+            root.querySelectorAll(".help-section").forEach(function (section) {
                 const title = section.querySelector(".help-section-title");
                 sections.push({ el: section, titleText: title ? normalize(title.textContent) : "", hasItems: section.querySelectorAll("[data-search-item]").length > 0 });
             });
@@ -144,7 +170,7 @@
             if (!visible && item.el.classList.contains("help-faq-item")) collapseFaqItem(item.el);
         }
         function updateWorkflowArrows() {
-            overlay.querySelectorAll("[data-search-arrow]").forEach(function (arrow) {
+            root.querySelectorAll("[data-search-arrow]").forEach(function (arrow) {
                 const prev = arrow.previousElementSibling; const next = arrow.nextElementSibling;
                 const prevVisible = !prev || !prev.hidden; const nextVisible = !next || !next.hidden;
                 arrow.hidden = !(prevVisible && nextVisible);
@@ -153,8 +179,11 @@
         function applySearch(query) {
             const q = normalize(query);
             if (!q) {
-                searchItems.forEach(i => i.el.hidden = false);
+                // Clearing the search restores the full normal structure
+                // (all sections visible, FAQ answers collapsed by default).
+                searchItems.forEach(i => { i.el.hidden = false; });
                 sections.forEach(s => s.el.hidden = false);
+                collapseAllFaq();
                 updateWorkflowArrows(); if (noResults) noResults.hidden = true; if (searchClear) searchClear.hidden = true; if (searchStatus) searchStatus.textContent = ""; return;
             }
             let visibleCount = 0;
@@ -170,8 +199,8 @@
             if (!searchInput) return; cacheSearchData(); applySearch(""); let debounceTimer = null; on(searchInput, "input", function () { if (debounceTimer) clearTimeout(debounceTimer); debounceTimer = setTimeout(function () { applySearch(searchInput.value); }, 90); }); if (searchClear) on(searchClear, "click", function () { resetSearch(); searchInput.focus(); }); on(searchInput, "keydown", function (event) { if (event.key === "Escape" && searchInput.value) { event.stopPropagation(); resetSearch(); } });
         }
 
-        // Quick actions
-        const quickCards = overlay.querySelectorAll(".help-quick-card");
+        // ---- Quick actions ----
+        const quickCards = root.querySelectorAll(".help-quick-card");
         quickCards.forEach(function (card) {
             on(card, "click", function () {
                 const action = card.dataset.quick;
