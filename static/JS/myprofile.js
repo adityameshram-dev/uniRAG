@@ -1,7 +1,41 @@
 "use strict";
 
-console.log("myprofile.js loaded");
+function showProfileToast(message, type = "success") {
 
+    let toast = document.getElementById("profileToast");
+
+    if (!toast) {
+
+        toast = document.createElement("div");
+
+        toast.id = "profileToast";
+
+        toast.className = "profile-toast";
+
+        document.body.appendChild(toast);
+
+    }
+
+
+    toast.textContent = message;
+
+    toast.classList.remove("success", "error");
+
+    toast.classList.add(type);
+
+
+    setTimeout(() => {
+        toast.classList.add("show");
+    }, 10);
+
+
+    setTimeout(() => {
+
+        toast.classList.remove("show");
+
+    }, 3000);
+
+}
 
 (function () {
 
@@ -48,6 +82,7 @@ console.log("myprofile.js loaded");
 
                             }
 
+
                         };
 
 
@@ -76,8 +111,6 @@ console.log("myprofile.js loaded");
             if (editBtn) {
 
                 editBtn.addEventListener("click", function () {
-
-                    console.log("Edit clicked");
 
 
                     viewMode.style.display = "none";
@@ -138,7 +171,6 @@ console.log("myprofile.js loaded");
                 saveBtn.addEventListener("click", function () {
 
 
-                    console.log("Save clicked");
 
 
 
@@ -150,6 +182,12 @@ console.log("myprofile.js loaded");
 
                     const formData = new FormData();
 
+
+                    const photoFile = container.querySelector("#profilePhotoInput").files[0];
+
+                    if (photoFile) {
+                        formData.append("profile_image", photoFile);
+                    }
 
 
                     formData.append(
@@ -213,10 +251,39 @@ console.log("myprofile.js loaded");
                                     data.profile
                                 );
 
-
-
                                 const profile = data.profile;
 
+
+                                const avatarPreview = container.querySelector("#profileAvatarPreview");
+
+
+                                if (profile.profile_image && avatarPreview) {
+
+                                    const imageURL = profile.profile_image + "?t=" + new Date().getTime();
+
+
+                                    avatarPreview.innerHTML = `
+        <img src="${imageURL}" class="avatar-image">
+    `;
+
+                                }
+
+
+                                // top navbar avatar update
+
+                                const topAvatar = document.querySelector("#profileAvatar");
+
+
+                                if (profile.profile_image && topAvatar) {
+
+                                    const imageURL = profile.profile_image + "?t=" + new Date().getTime();
+
+
+                                    topAvatar.innerHTML = `
+        <img src="${imageURL}" class="avatar-image">
+    `;
+
+                                }
 
 
                                 // Update View Mode
@@ -282,8 +349,7 @@ console.log("myprofile.js loaded");
 
 
 
-                                alert(data.message);
-
+                                showProfileToast(data.message, "success");
 
 
                             }
@@ -291,9 +357,7 @@ console.log("myprofile.js loaded");
                             else {
 
 
-                                alert(
-                                    data.errors.join("\n")
-                                );
+                                showProfileToast(data.errors.join("\n"), "error");
 
 
                             }
@@ -312,10 +376,10 @@ console.log("myprofile.js loaded");
                             );
 
 
-                            alert(
-                                "Something went wrong."
+                            showProfileToast(
+                                "Something went wrong.",
+                                "error"
                             );
-
 
                         });
 

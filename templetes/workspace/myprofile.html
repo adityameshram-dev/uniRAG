@@ -42,25 +42,18 @@
 
                     <div class="avatar" id="profileAvatarPreview">
 
-                        {% if request.user.profile.profile_image and request.user.profile.profile_image.url %}
-
+                        {% if profile_image_exists %}
                         <img src="{{ request.user.profile.profile_image.url }}" class="avatar-image"
-                            onerror="this.style.display='none'; this.parentElement.innerHTML='<span class=\'avatar-text\'>{{ request.user.get_full_name|default:request.user.username|initials }}</span>';">
-
-
+                            onerror="this.style.display='none';">
                         {% else %}
-
                         <span class="avatar-text">
                             {{ request.user.get_full_name|default:request.user.username|initials }}
                         </span>
-
                         {% endif %}
 
                     </div>
 
-
                 </div>
-
                 <h2 id="profileFullName">
                     {{ request.user.get_full_name|default:request.user.username }}
                 </h2>
@@ -130,16 +123,13 @@
 
                     <div class="avatar" id="editAvatarPreview">
 
-                        {% if request.user.profile.profile_image %}
-
-                        <img src="{{ request.user.profile.profile_image.url }}" class="avatar-image">
-
+                        {% if profile_image_exists %}
+                        <img src="{{ request.user.profile.profile_image.url }}" class="avatar-image"
+                            onerror="this.style.display='none';">
                         {% else %}
-
                         <span class="avatar-text">
                             {{ request.user.get_full_name|default:request.user.username|initials }}
                         </span>
-
                         {% endif %}
 
                     </div>

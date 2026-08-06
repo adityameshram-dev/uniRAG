@@ -1,6 +1,7 @@
 import logging
 from datetime import datetime
 from pathlib import Path
+import os
 
 from django.conf import settings
 from django.contrib.auth import get_user_model, logout, update_session_auth_hash
@@ -14,7 +15,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from apps.workspace.exceptions import UploadSaveError, UploadValidationError
 from apps.workspace.services.upload_service import UploadService
-from apps.RAG.retrieval.services.rag_service import RAGService, RAGConfig
+from apps.RAG.retrieval.rag_service import RAGService, RAGConfig
 from apps.RAG.retrieval.exceptions import (
     RetrievalError,
     EmbeddingError,
@@ -75,13 +76,22 @@ def _log_activity(request, activity_type, title, meta=""):
         # Logging must never break core upload/workflow functionality.
         pass
 
-
 # ------------------------------------------------------------------
 # Core dashboard pages (existing behaviour preserved)
 # ------------------------------------------------------------------
 @login_required
 def home(request):
     uploaded_files = request.session.get("uploaded_files", [])
+    profile_image_exists = False
+
+    if hasattr(request.user, "profile"):
+        image = request.user.profile.profile_image
+
+        if image and image.name:
+            try:
+                profile_image_exists = image.storage.exists(image.name)
+            except Exception:
+                profile_image_exists = False
 
     pdf_count = 0
     doc_count = 0
@@ -106,6 +116,7 @@ def home(request):
         "doc_count": doc_count,
         "image_count": image_count,
         "audio_count": audio_count,
+        "profile_image_exists": profile_image_exists,
     }
 
     return render(request, "workspace/index.html", context)
@@ -176,8 +187,21 @@ def done(request):
 def about(request):
     return render(request, "workspace/about.html")
 
+
+@login_required
 def myprofile(request):
     user = request.user
+
+    profile_image_exists = False
+
+    if hasattr(user, "profile"):
+        image = user.profile.profile_image
+
+        if image and image.name:
+            try:
+                profile_image_exists = image.storage.exists(image.name)
+            except Exception:
+                profile_image_exists = False
 
     profile_data = {
         "username": user.username,
@@ -190,10 +214,10 @@ def myprofile(request):
         request,
         "workspace/myprofile.html",
         {
-            "profile": profile_data
+            "profile": profile_data,
+            "profile_image_exists": profile_image_exists,
         }
     )
-
 
 @login_required
 def settings(request):
@@ -261,7 +285,6 @@ def chat(request):
 
 # ------------------------------------------------------------------
 # Dynamic profile popup fragment endpoint
-# ------------------------------------------------------------------
 @login_required
 def profile_page(request, page_name):
 
@@ -276,26 +299,16 @@ def profile_page(request, page_name):
             status=404
         )
 
-
     profile_image_exists = False
 
-
     if hasattr(request.user, "profile"):
+       image = request.user.profile.profile_image
 
-        image = request.user.profile.profile_image
-
-
-        if image and image.name:
-
-            try:
-                profile_image_exists = os.path.exists(
-                    image.path
-                )
-
-            except Exception:
-                profile_image_exists = False
-
-
+       if image and image.name:
+         try:
+            profile_image_exists = image.storage.exists(image.name)
+         except Exception:
+            profile_image_exists = False
 
     return render(
         request,
@@ -304,7 +317,6 @@ def profile_page(request, page_name):
             "profile_image_exists": profile_image_exists
         }
     )
-
 # ------------------------------------------------------------------
 # My Profile + Edit Profile
 # ------------------------------------------------------------------
@@ -322,6 +334,7 @@ def profile_data(request):
                 "full_name": user.get_full_name(),
                 "username": user.username,
                 "email": user.email,
+           
                 "date_joined": user.date_joined.isoformat(),
             },
         }
@@ -336,6 +349,7 @@ def update_profile(request):
     last_name = (request.POST.get("last_name") or "").strip()
     username = (request.POST.get("username") or "").strip()
     email = (request.POST.get("email") or "").strip()
+    profile_image = request.FILES.get("profile_image")
 
     errors = []
 
@@ -363,6 +377,17 @@ def update_profile(request):
     user.email = email
     user.save()
 
+    # Save profile image
+    profile_image = request.FILES.get("profile_image")
+
+    if profile_image:
+        profile, created = user.profile.__class__.objects.get_or_create(
+            user=user
+        )
+
+        profile.profile_image = profile_image
+        profile.save()
+
     _log_activity(request, "search", "Profile", "Updated profile")
 
     return JsonResponse(
@@ -375,6 +400,11 @@ def update_profile(request):
             "full_name": user.get_full_name(),
             "username": user.username,
             "email": user.email,
+            "profile_image": (
+                 user.profile.profile_image.url
+                 if hasattr(user, "profile") and user.profile.profile_image
+                 else None
+       ),
             "date_joined": user.date_joined.strftime("%d %b %Y"),
             "last_login": (
                 user.last_login.strftime("%d %b %Y")

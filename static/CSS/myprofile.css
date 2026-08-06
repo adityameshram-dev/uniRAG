@@ -231,3 +231,49 @@
     text-transform: uppercase;
 
 }
+
+.profile-toast {
+
+    position: fixed;
+
+    top: 25px;
+
+    right: 25px;
+
+    padding: 14px 22px;
+
+    border-radius: 10px;
+
+    background: #16a34a;
+
+    color: white;
+
+    font-size: 14px;
+
+    font-weight: 500;
+
+    opacity: 0;
+
+    transform: translateY(-20px);
+
+    transition: .3s ease;
+
+    z-index: 99999;
+
+}
+
+
+.profile-toast.show {
+
+    opacity: 1;
+
+    transform: translateY(0);
+
+}
+
+
+.profile-toast.error {
+
+    background: #dc2626;
+
+}
