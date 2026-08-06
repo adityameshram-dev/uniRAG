@@ -266,30 +266,38 @@
 
             <h2 class="panel-title">
                 <span class="icon-search"></span>
-                Retrieved Results
+                Sources
             </h2>
 
+            <p class="panel-sub">
+                Retrieved documents used to generate the answer.
+            </p>
+
             <div class="tabs">
-                <button class="tab active" data-tab="all">
+                <button class="tab active" data-tab="all" type="button">
                     All
                 </button>
 
-                <button class="tab" data-tab="document">
+                <button class="tab" data-tab="document" type="button">
                     Documents
                 </button>
 
-                <button class="tab" data-tab="image">
+                <button class="tab" data-tab="image" type="button">
                     Images
                 </button>
 
-                <button class="tab" data-tab="audio">
+                <button class="tab" data-tab="audio" type="button">
                     Audio
+                </button>
+
+                <button class="tab" data-tab="pdf" type="button">
+                    PDF
                 </button>
             </div>
 
-            <div id="resultsBody" class="results-body">
+            <div id="sourcesBody" class="results-body">
                 <p class="results-empty">
-                    No search results available.
+                    No source available.
                 </p>
             </div>
 
@@ -314,6 +322,8 @@
     <script src="{% static 'JS/dataprivacy.js' %}"></script>
     <script src="{% static 'JS/help.js' %}"></script>
     <script src="{% static 'JS/about.js' %}"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
     <script src="{% static 'JS/index.js' %}"></script>
 
 </body>

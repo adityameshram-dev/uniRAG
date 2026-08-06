@@ -1,8 +1,8 @@
-  "use strict";
+"use strict";
 const csrftoken = document.querySelector('meta[name="csrf-token"]')?.content || "";
 const state = {
     currentTab: "all",
-    results: null,
+    sources: [],
     isProcessing: false,
     isExtracting: false,
     stats: {
@@ -16,7 +16,7 @@ const uploadFeed = document.getElementById("uploadFeed");
 const chatLog = document.getElementById("chatLog");
 
 applyAvatarColors();
-const resultsBody = document.getElementById("resultsBody");
+const sourcesBody = document.getElementById("sourcesBody");
 const refreshBtn = document.getElementById("refreshBtn");
 const logoutBtn = document.getElementById("logoutBtn");
 const doneBtn = document.getElementById("doneBtn");
@@ -416,6 +416,27 @@ function appendBotMessage(text) {
     chatLog.appendChild(bubble);
     chatLog.scrollTop = chatLog.scrollHeight;
 }
+function renderMarkdown(text) {
+    const raw = text == null ? "" : String(text);
+    if (!raw) return "";
+    if (window.marked && window.DOMPurify) {
+        marked.setOptions({ gfm: true, breaks: true });
+        const html = marked.parse(raw);
+        return window.DOMPurify.sanitize(html);
+    }
+    return escapeHtml(raw);
+}
+function appendBotMarkdown(text) {
+    const bubble = document.createElement("div");
+    bubble.className = "message bot-message";
+    bubble.innerHTML = `
+        <div class="message-content markdown-body">
+            ${renderMarkdown(text)}
+        </div>
+    `;
+    chatLog.appendChild(bubble);
+    chatLog.scrollTop = chatLog.scrollHeight;
+}
 function showTyping() {
     const typing = document.createElement("div");
     typing.className = "message bot-message";
@@ -470,17 +491,10 @@ function askQuestion(question) {
                 );
                 return;
             }
-            appendBotMessage(`<h4>Answer</h4><p>${escapeHtml(data.answer || "No answer.")}</p>`);
+            appendBotMarkdown(`## Answer\n\n${data.answer || "No answer."}`);
 
-            const sources = data.sources || [];
-            if (sources.length) {
-                appendBotMessage(
-                    `<h4>Sources</h4><ul>${sources.map(s =>
-                        `<li>${escapeHtml(s.file_name)}${s.page ? ` — Page ${s.page}` : ""}</li>`
-                    ).join("")}</ul>`
-                );
-            }
-            renderResults();
+            // Render the retrieved source documents into the right Sources panel.
+            renderSources(data.sources || []);
         })
         .catch(error => {
             console.error("Chat error:", error);
@@ -501,103 +515,131 @@ function escapeHtml(text) {
     div.textContent = text == null ? "" : String(text);
     return div.innerHTML;
 }
-function renderResults() {
-    if (!state.results) {
-        resultsBody.innerHTML = `
+
+/* ------------------------------------------------------------------
+ * Sources panel rendering
+ * Builds beautiful source cards for the retrieved documents that were
+ * used to generate the AI answer. Sources are stored in state and
+ * filtered by the active tab, then grouped by file type so a single
+ * answer built from multiple document types is easy to scan.
+ * ------------------------------------------------------------------ */
+
+// Map a source's document_type to a presentable file-type label.
+function sourceCategory(source) {
+    const raw = String((source && source.document_type) || "").toLowerCase();
+    if (raw.includes("pdf")) return "pdf";
+    if (raw.includes("doc") || raw.includes("word")) return "document";
+    if (raw.includes("image") || raw.includes("png") || raw.includes("jpg")
+        || raw.includes("jpeg") || raw.includes("webp")) return "image";
+    if (raw.includes("audio") || raw.includes("video") || raw.includes("mp3")
+        || raw.includes("wav") || raw.includes("transcript")) return "audio";
+    return "document";
+}
+
+function sourceTypeLabel(category) {
+    switch (category) {
+        case "pdf": return "PDF";
+        case "image": return "Image";
+        case "audio": return "Audio";
+        default: return "Document";
+    }
+}
+
+function sourceContainsTab(source, tab) {
+    if (tab === "all") return true;
+    return sourceCategory(source) === tab;
+}
+
+function renderSources(sources) {
+    state.sources = Array.isArray(sources) ? sources.slice() : [];
+
+    const filtered = state.sources.filter(src => sourceContainsTab(src, state.currentTab));
+
+    if (!state.sources.length) {
+        sourcesBody.innerHTML = `
             <p class="results-empty">
-                No search results available.
+                No source available.
             </p>
         `;
         return;
     }
+
+    if (!filtered.length) {
+        sourcesBody.innerHTML = `
+            <p class="results-empty">
+                No ${state.currentTab === "all" ? "source" : state.currentTab} source for this answer.
+            </p>
+        `;
+        return;
+    }
+
+    // Group filtered sources by file type so the user can see which type
+    // of document each part of the answer came from.
+    const groups = [
+        { key: "document", label: "Documents" },
+        { key: "pdf", label: "PDF" },
+        { key: "image", label: "Images" },
+        { key: "audio", label: "Audio" }
+    ];
+
     let html = "";
-    if (
-        state.currentTab === "all" ||
-        state.currentTab === "document"
-    ) {
+    let index = 0;
+
+    groups.forEach(function (group) {
+        const members = filtered.filter(src => sourceCategory(src) === group.key);
+        if (!members.length) return;
+
         html += `
             <h3 class="result-group-title">
-                Documents
+                <span class="icon-${group.key} source-group-icon"></span>
+                ${group.label}
             </h3>
         `;
-        state.results.documents.forEach(doc => {
+
+        members.forEach(function (source) {
+            const fileName = escapeHtml(source.file_name || "Unknown file");
+            const docType = escapeHtml(sourceTypeLabel(sourceCategory(source)));
+            const page = source.page != null && source.page !== "" ? escapeHtml(String(source.page)) : "";
+            const chunkIndex = source.chunk_index != null ? escapeHtml(String(source.chunk_index)) : "";
+            const similarity = source.similarity != null ? Number(source.similarity) : null;
+            const language = escapeHtml(source.language || "");
+            const preview = escapeHtml(source.preview || "");
+
+            const scoreDisplay = (similarity !== null && !isNaN(similarity))
+                ? `<span class="source-score">${(similarity * 100).toFixed(0)}%</span>`
+                : "";
+
             html += `
-                <div class="result-item">
-                    <div class="r-top">
-                        <span>${doc.title}</span>
-                        <span class="r-score">
-                            ${doc.score}
-                        </span>
+                <div class="source-card" style="animation-delay:${index * 60}ms">
+                    <div class="source-top">
+                        <span class="source-name" title="${fileName}">${fileName}</span>
+                        ${scoreDisplay}
                     </div>
-                    <div class="r-meta">
-                        ${doc.page}
+                    <div class="source-tags">
+                        <span class="source-tag tag-type">${docType}</span>
+                        ${page ? `<span class="source-tag tag-page">Page ${page}</span>` : ""}
+                        ${chunkIndex ? `<span class="source-tag tag-chunk">Chunk ${chunkIndex}</span>` : ""}
+                        ${language ? `<span class="source-tag tag-lang">${language}</span>` : ""}
                     </div>
+                    ${preview ? `<p class="source-preview">${preview}</p>` : ""}
                 </div>
             `;
+            index += 1;
         });
-    }
-    if (
-        state.currentTab === "all" ||
-        state.currentTab === "image"
-    ) {
-        html += `
-            <h3 class="result-group-title">
-                Images
-            </h3>
-        `;
-        state.results.images.forEach(img => {
-            html += `
-                <div class="result-item">
-                    <div class="r-top">
-                        <span>${img.title}</span>
-                        <span class="r-score">
-                            ${img.score}
-                        </span>
-                    </div>
-                    <img src="https://picsum.photos/300/170?random=1">
-                </div>
-            `;
-        });
-    }
-    if (
-        state.currentTab === "all" ||
-        state.currentTab === "audio"
-    ) {
-        html += `
-            <h3 class="result-group-title">
-                Audio
-            </h3>
-        `;
-        state.results.audio.forEach(audio => {
-            html += `
-                <div class="result-item">
-                    <div class="r-top">
-                        <span>${audio.title}</span>
-                        <span class="r-score">
-                            ${audio.score}
-                        </span>
-                    </div>
-                    <div class="r-meta">
-                        Timestamp :
-                        ${audio.time}
-                    </div>
-                    <audio controls>
-                        <source src="">
-                    </audio>
-                </div>
-            `;
-        });
-    }
-    resultsBody.innerHTML = html;
+    });
+
+    sourcesBody.innerHTML = html;
 }
-document.querySelectorAll(".tab").forEach(tab => {
+
+// Wire up the file-type filter tabs in the Sources panel.
+document.querySelectorAll(".tab").forEach(function (tab) {
     tab.addEventListener("click", function () {
-        document
-            .querySelectorAll(".tab")
-            .forEach(btn => btn.classList.remove("active"));
+        document.querySelectorAll(".tab").forEach(function (btn) {
+            btn.classList.remove("active");
+        });
         this.classList.add("active");
         state.currentTab = this.dataset.tab;
-        renderResults();
+        renderSources(state.sources);
     });
 });
 chatForm.addEventListener("submit", function (e) {
@@ -644,7 +686,7 @@ const ProfilePopup = (() => {
     let requestToken = 0;
 
     if (!overlay || !content) {
-        return { open: () => {}, close: () => {} };
+        return { open: () => { }, close: () => { } };
     }
 
     function open(pageName) {
@@ -838,7 +880,7 @@ const ProfilePopup = (() => {
         }
     });
 
-// Click on the dark backdrop closes the popup
+    // Click on the dark backdrop closes the popup
     overlay.addEventListener("click", function (event) {
         if (event.target === overlay) {
             close();
