@@ -176,10 +176,23 @@ def done(request):
 def about(request):
     return render(request, "workspace/about.html")
 
-
-@login_required
 def myprofile(request):
-    return render(request, "workspace/myprofile.html")
+    user = request.user
+
+    profile_data = {
+        "username": user.username,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "email": user.email,
+    }
+
+    return render(
+        request,
+        "workspace/myprofile.html",
+        {
+            "profile": profile_data
+        }
+    )
 
 
 @login_required
@@ -251,11 +264,46 @@ def chat(request):
 # ------------------------------------------------------------------
 @login_required
 def profile_page(request, page_name):
-    template = FRAGMENT_PAGES.get(page_name)
-    if not template:
-        return JsonResponse({"success": False, "error": "Unknown page."}, status=404)
-    return render(request, template)
 
+    template = FRAGMENT_PAGES.get(page_name)
+
+    if not template:
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "Unknown page."
+            },
+            status=404
+        )
+
+
+    profile_image_exists = False
+
+
+    if hasattr(request.user, "profile"):
+
+        image = request.user.profile.profile_image
+
+
+        if image and image.name:
+
+            try:
+                profile_image_exists = os.path.exists(
+                    image.path
+                )
+
+            except Exception:
+                profile_image_exists = False
+
+
+
+    return render(
+        request,
+        template,
+        {
+            "profile_image_exists": profile_image_exists
+        }
+    )
 
 # ------------------------------------------------------------------
 # My Profile + Edit Profile
@@ -318,13 +366,24 @@ def update_profile(request):
     _log_activity(request, "search", "Profile", "Updated profile")
 
     return JsonResponse(
-        {
-            "success": True,
+    {
+        "success": True,
+        "message": "Profile updated successfully.",
+        "profile": {
+            "first_name": user.first_name,
+            "last_name": user.last_name,
+            "full_name": user.get_full_name(),
             "username": user.username,
             "email": user.email,
-            "full_name": user.get_full_name(),
-        }
-    )
+            "date_joined": user.date_joined.strftime("%d %b %Y"),
+            "last_login": (
+                user.last_login.strftime("%d %b %Y")
+                if user.last_login
+                else "-"
+            ),
+        },
+    }
+)
 
 
 @login_required
