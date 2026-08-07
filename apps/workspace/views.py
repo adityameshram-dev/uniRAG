@@ -3,7 +3,7 @@ from datetime import datetime
 from pathlib import Path
 import os
 
-from django.conf import settings
+from django.conf import settings as django_settings
 from django.contrib.auth import get_user_model, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.hashers import check_password
@@ -462,7 +462,7 @@ def change_password(request):
 def _clear_user_files(request):
     uploaded_files = request.session.get("uploaded_files", [])
     for rec in uploaded_files:
-        file_path = Path(settings.MEDIA_ROOT) / rec.get("path", "")
+        file_path = Path(django_settings.MEDIA_ROOT) / rec.get("path", "")
         try:
             if file_path.exists():
                 file_path.unlink()
@@ -521,28 +521,72 @@ def save_user_settings(request):
 # ------------------------------------------------------------------
 # History
 # ------------------------------------------------------------------
+VALID_ACTIVITY_TYPES = {"search", "upload", "extraction"}
+
+
 @login_required
 @require_GET
 def get_history(request):
-    history = request.session.get("uni_activity", [])
+    raw_history = request.session.get("uni_activity", [])
+
+    history = []
+    if isinstance(raw_history, list):
+        for entry in raw_history:
+            if not isinstance(entry, dict):
+                continue
+            activity_type = entry.get("type")
+            if activity_type not in VALID_ACTIVITY_TYPES:
+                activity_type = "search"
+            history.append(
+                {
+                    "type": activity_type,
+                    "title": str(entry.get("title") or "Activity"),
+                    "meta": str(entry.get("meta") or ""),
+                    "time": str(entry.get("time") or ""),
+                }
+            )
+
+    # Newest first, capped at the last 100 entries.
+    history = history[:100]
+
     return JsonResponse({"success": True, "history": history})
 
 
 @login_required
 @require_POST
 def clear_history(request):
+    had_history = bool(request.session.get("uni_activity"))
     request.session["uni_activity"] = []
     request.session.modified = True
-    return JsonResponse({"success": True})
+    return JsonResponse(
+        {
+            "success": True,
+            "message": "History cleared successfully." if had_history else "No history to clear.",
+        }
+    )
 
 
 # ------------------------------------------------------------------
 # Data Privacy
 # ------------------------------------------------------------------
+def _merged_privacy(session_value):
+    """Merge stored privacy preferences over the defaults.
+
+    This keeps the API robust even when a session was created by an older
+    version of the app that stored only a subset of the preference keys.
+    """
+    merged = dict(DEFAULT_PRIVACY)
+    if isinstance(session_value, dict):
+        for key, value in session_value.items():
+            if key in merged:
+                merged[key] = bool(value)
+    return merged
+
+
 @login_required
 @require_GET
 def get_privacy(request):
-    privacy = request.session.get("uni_privacy", DEFAULT_PRIVACY)
+    privacy = _merged_privacy(request.session.get("uni_privacy"))
     return JsonResponse({"success": True, "privacy": privacy})
 
 
@@ -579,25 +623,30 @@ def download_data(request):
 
     file_entries = []
     for rec in uploaded_files:
-        file_path = Path(settings.MEDIA_ROOT) / rec.get("path", "")
+        if not isinstance(rec, dict):
+            continue
+        file_path = Path(django_settings.MEDIA_ROOT) / rec.get("path", "")
         file_entries.append(
             {
                 "name": rec.get("name"),
                 "type": rec.get("type"),
                 "stored_as": rec.get("stored_as"),
+                "status": rec.get("status"),
+                "extracted": bool(rec.get("extracted")),
                 "size": file_path.stat().st_size if file_path.exists() else None,
             }
         )
 
     data = {
         "user": {
+            "id": user.id,
             "username": user.username,
             "email": user.email,
             "full_name": user.get_full_name(),
             "date_joined": user.date_joined.isoformat(),
         },
         "settings": request.session.get("uni_settings", DEFAULT_SETTINGS),
-        "privacy": request.session.get("uni_privacy", DEFAULT_PRIVACY),
+        "privacy": _merged_privacy(request.session.get("uni_privacy")),
         "history": request.session.get("uni_activity", []),
         "uploaded_files": file_entries,
     }
@@ -605,6 +654,132 @@ def download_data(request):
     response = JsonResponse(data)
     response["Content-Disposition"] = 'attachment; filename="uniraq_data.json"'
     return response
+
+
+# ------------------------------------------------------------------
+# Data deletion (purges files, session data, and FAISS vectors)
+# ------------------------------------------------------------------
+def _clear_user_vector_index(user_id):
+    """Remove every FAISS vector/metadata row owned by ``user_id``.
+
+    The FAISS store is a single shared index for all users, so we cannot
+    simply recreate it — we rebuild it keeping only the other users' rows.
+    """
+    import json as _json
+
+    import faiss as _faiss
+    import numpy as _np
+
+    from apps.RAG.retrieval.loader import IndexLoader
+
+    store_path = Path("apps/RAG/vectorstore_data")
+    index_path = store_path / "index.faiss"
+    metadata_path = store_path / "metadata.json"
+
+    if not index_path.exists() or not metadata_path.exists():
+        return
+
+    try:
+        index = _faiss.read_index(str(index_path))
+        with open(metadata_path, "r", encoding="utf-8") as handle:
+            all_metadata = _json.load(handle)
+    except Exception as exc:  # noqa: BLE001 - best-effort purge
+        logger.warning(
+            "Could not read FAISS index/metadata for purge (%s). %s",
+            type(exc).__name__,
+            exc,
+        )
+        return
+
+    if not isinstance(all_metadata, dict) or not all_metadata:
+        return
+
+    # Keep only vectors that belong to other users.
+    keep_ids = []
+    keep_metadata = {}
+    for raw_id, record in all_metadata.items():
+        try:
+            vector_id = int(raw_id)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(record, dict) and str(record.get("user_id")) == str(user_id):
+            continue
+        keep_ids.append(vector_id)
+        keep_metadata[str(vector_id)] = record
+
+    total = index.ntotal
+    removed = total - len(keep_ids)
+
+    if removed <= 0:
+        return
+
+    try:
+        # Reconstruct the index from the remaining vectors. ``reconstruct``
+        # returns all vectors as float32; ids stay aligned with metadata.
+        all_vectors = index.reconstruct_n(0, total)
+        keep_vectors = _np.asarray(
+            [all_vectors[i] for i in keep_ids], dtype="float32"
+        )
+
+        new_index = _faiss.IndexFlatL2(index.d)
+        if len(keep_vectors) > 0:
+            new_index.add(keep_vectors)
+        _faiss.write_index(new_index, str(index_path))
+    except Exception as exc:  # noqa: BLE001 - best-effort purge
+        logger.warning(
+            "Could not rebuild FAISS index while purging user %s (%s). %s",
+            user_id,
+            type(exc).__name__,
+            exc,
+        )
+        return
+
+    with open(metadata_path, "w", encoding="utf-8") as handle:
+        _json.dump(keep_metadata, handle, indent=4, ensure_ascii=False)
+
+    # Drop the shared loader cache so retrieval sees the updated index.
+    try:
+        if IndexLoader._instance is not None:
+            IndexLoader._instance.reload()
+    except Exception as exc:  # noqa: BLE001 - best-effort
+        logger.warning(
+            "Could not invalidate IndexLoader cache after purge (%s). %s",
+            type(exc).__name__,
+            exc,
+        )
+
+    logger.info("Purged %s vectors for user %s.", removed, user_id)
+
+
+def _clear_user_files(request):
+    uploaded_files = request.session.get("uploaded_files", [])
+    for rec in uploaded_files:
+        file_path = Path(django_settings.MEDIA_ROOT) / rec.get("path", "")
+        try:
+            if file_path.exists():
+                file_path.unlink()
+        except OSError:
+            pass
+
+    # Also remove the whole per-user upload folder if it exists.
+    user_upload_dir = Path(django_settings.MEDIA_ROOT) / "uploads" / str(request.user.id)
+    try:
+        if user_upload_dir.exists():
+            for child in user_upload_dir.iterdir():
+                if child.is_file():
+                    child.unlink()
+            user_upload_dir.rmdir()
+    except OSError:
+        pass
+
+    # Purge this user's vectors from the shared FAISS index.
+    _clear_user_vector_index(request.user.id)
+
+    request.session["uploaded_files"] = []
+    request.session["uni_activity"] = []
+    request.session["uni_privacy"] = DEFAULT_PRIVACY
+    request.session["uni_settings"] = DEFAULT_SETTINGS
+    request.session.modified = True
 
 
 @login_required
