@@ -1,0 +1,62 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UniRAG | Reset Password</title>
+    <link rel="stylesheet" href="{% static 'CSS/auth.css' %}">
+    <link rel="stylesheet" href="{% static 'CSS/resetpass.css' %}">
+</head>
+
+<body>
+    <div class="reset-container" id="resetContainer">
+
+        <section class="reset-card">
+            <form id="resetForm" method="post" action="{% url 'reset' %}" novalidate>
+                {% csrf_token %}
+                <div class="reset-header">
+                    <h1>Reset Password</h1>
+                    <span>Enter your email and we'll send you a reset link.</span>
+                </div>
+
+                <div class="social">
+                    <a href="https://google.com" target="_blank" rel="noopener noreferrer"
+                        aria-label="Login with Google">
+                        <img src="{% static 'Images/Google.png'%}" alt="Google" width="23" height="23">
+                    </a>
+
+                    <a href="https://www.linkedin.com" target="_blank" rel="noopener noreferrer"
+                        aria-label="Login with LinkedIn">
+                        <img src="{% static 'Images/LinkedIn.png' %}" alt="LinkedIn" width="25" height="25">
+                    </a>
+
+                    <a href="https://github.com" target="_blank" rel="noopener noreferrer"
+                        aria-label="Login with GitHub">
+                        <img src="{% static 'Images/GitHub.png' %}" alt="GitHub" width="23" height="23">
+                    </a>
+                </div>
+
+                <input type="password" name="password" placeholder="Enter New Password" autocomplete="new-password" required>
+
+                <input type="password" name="confirmPassword" placeholder="Re-Enter Password" autocomplete="new-password" required>
+
+                <button type="submit" id="resetSubmit">
+                    Reset Password
+                </button>
+
+                <div id="resetError" class="form-error" aria-live="polite">
+                    {% if message %}{{ message }}{% endif %}
+                </div>
+                
+            </form>
+        </section>
+
+    </div>
+
+    <script src="{% static 'JS/resetpass.js' %}"></script>
+</body>
+
+</html>

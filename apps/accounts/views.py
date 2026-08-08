@@ -260,7 +260,8 @@ def forgot_view(request):
         }
     )
 
-
+def reset_view(request):
+    return render(request,"accounts/resetpass.html")
 
 
 

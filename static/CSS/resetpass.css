@@ -1,0 +1,196 @@
+
+.reset-container {
+    position: relative;
+    width: 480px;
+    max-width: 94%;
+    min-height: 520px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    animation: popup .7s ease;
+}
+
+.reset-card {
+    width: 100%;
+    background: #ffffff;
+    border-radius: 30px;
+    box-shadow:
+        0 25px 55px rgba(37, 99, 235, .18),
+        0 12px 30px rgba(0, 0, 0, .08);
+    overflow: hidden;
+}
+
+.reset-card form {
+    width: 100%;
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    background: #ffffff;
+    padding: 50px 44px;
+}
+
+.reset-header {
+    margin-bottom: 4px;
+}
+
+.reset-header h1 {
+    color: #2563eb;
+    font-size: 34px;
+    font-weight: 700;
+    margin-bottom: 8px;
+}
+
+.reset-header span {
+    color: #6b7280;
+    font-size: 14px;
+    display: block;
+}
+
+.reset-card .social {
+    margin: 22px 0 18px;
+}
+
+.reset-card input {
+    width: 100%;
+    margin: 7px 0;
+    padding: 13px 18px;
+    border: none;
+    outline: none;
+    border-radius: 12px;
+    background: #f4f8ff;
+    font-size: 14px;
+    font-family: 'Poppins', sans-serif;
+    transition:
+        background .25s,
+        border .25s,
+        transform .25s,
+        box-shadow .25s;
+}
+
+.reset-card input:hover {
+    background: #eef5ff;
+}
+
+.reset-card input:focus {
+    background: #ffffff;
+    box-shadow:
+        0 0 0 2px rgba(37, 99, 235, .15),
+        0 8px 18px rgba(37, 99, 235, .12);
+}
+
+.reset-card input::placeholder {
+    color: #94a3b8;
+}
+
+.reset-card button {
+    margin-top: 16px;
+    padding: 13px 55px;
+    border: none;
+    border-radius: 50px;
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: 600;
+    font-family: 'Poppins', sans-serif;
+    color: #ffffff;
+    background: #2563eb;
+    transition:
+        transform .25s,
+        background .25s,
+        box-shadow .25s;
+}
+
+.reset-card button:hover {
+    background: #1d4ed8;
+    transform: translateY(-3px);
+    box-shadow:
+        0 12px 26px rgba(37, 99, 235, .30);
+}
+
+.reset-card button:active {
+    transform: scale(.98);
+}
+
+.reset-card button:disabled {
+    opacity: .75;
+    cursor: not-allowed;
+}
+
+.reset-card .form-error {
+    min-height: 18px;
+    margin-top: 12px;
+    color: #dc2626;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.reset-card .form-success {
+    min-height: 18px;
+    margin-top: 12px;
+    color: #16a34a;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.reset-footer {
+    margin-top: 20px;
+}
+
+.reset-footer a {
+    text-decoration: none;
+    color: #2563eb;
+    font-size: 14px;
+    font-weight: 500;
+    transition: .25s;
+}
+
+.reset-footer a:hover {
+    color: #1d4ed8;
+    text-decoration: underline;
+}
+
+.reset-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: 30px;
+    border: 1px solid rgba(255, 255, 255, .45);
+}
+
+@media (max-width: 540px) {
+    .reset-container {
+        width: 100%;
+        min-height: 480px;
+    }
+
+    .reset-card form {
+        padding: 40px 24px;
+    }
+
+    .reset-header h1 {
+        font-size: 28px;
+    }
+
+    .reset-header span {
+        font-size: 13px;
+    }
+}
+
+@media (max-width: 400px) {
+    .reset-card form {
+        padding: 32px 18px;
+    }
+
+    .reset-header h1 {
+        font-size: 24px;
+    }
+
+    .reset-card button {
+        width: 100%;
+        padding: 12px 20px;
+    }
+}
+
