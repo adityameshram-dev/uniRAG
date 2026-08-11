@@ -16,6 +16,7 @@ from django.views.decorators.http import require_GET, require_POST
 from apps.workspace.exceptions import UploadSaveError, UploadValidationError
 from apps.workspace.services.upload_service import UploadService
 from apps.RAG.retrieval.rag_service import RAGService, RAGConfig
+from apps.workspace.models import Chat, ChatMessage
 from apps.RAG.retrieval.exceptions import (
     RetrievalError,
     EmbeddingError,
@@ -226,27 +227,48 @@ def settings(request):
     # where the modal lives, instead of rendering a bare fragment.
     return redirect("workspace")
 
-
 @login_required
 @require_POST
 def chat(request):
     """
-    Answer a user question using the full RAG pipeline.
-
-    The view is a thin adapter around ``RAGService`` — all retrieval and
-    generation logic lives in ``apps.RAG.retrieval.services.rag_service``.
-
-    Request body (form data): ``question``, optional ``top_k``.
+    Answer a user question using the full RAG pipeline
+    and save the conversation in the database.
     """
-    question = (request.POST.get("question") or "").strip()
-    if not question:
-        return JsonResponse({"success": False, "error": "No question provided."}, status=400)
 
+    question = (request.POST.get("question") or "").strip()
+
+    if not question:
+        return JsonResponse(
+            {"success": False, "error": "No question provided."},
+            status=400,
+        )
+    chat_id = request.POST.get("chat_id")
+
+    if chat_id:
+        try:
+            current_chat = Chat.objects.get(
+                id=chat_id,
+                user=request.user
+        )
+        except Chat.DoesNotExist:
+            current_chat = None
+    else:
+        current_chat = None
+
+    if current_chat is None:
+        current_chat = Chat.objects.create(
+            user=request.user,
+            title=question[:255]
+    )
+        
     try:
         top_k_raw = request.POST.get("top_k", "").strip()
         top_k = int(top_k_raw) if top_k_raw else 5
     except ValueError:
-        return JsonResponse({"success": False, "error": "top_k must be an integer."}, status=400)
+        return JsonResponse(
+            {"success": False, "error": "top_k must be an integer."},
+            status=400,
+        )
 
     config = RAGConfig(
         top_k=max(1, min(top_k, 20)),
@@ -255,32 +277,94 @@ def chat(request):
 
     try:
         result = RAGService().answer(question, config)
+
     except EmbeddingError as exc:
         logger.exception("Embedding failed for user %s", request.user.id)
-        return JsonResponse({"success": False, "error": str(exc)}, status=500)
-    except LLMConnectionError as exc:
-        logger.exception("Ollama offline for user %s", request.user.id)
         return JsonResponse(
-            {"success": False, "error": "LLM backend offline. Please check that Ollama is running."},
-            status=503,
-        )
-    except LLMTimeoutError as exc:
-        logger.exception("Ollama timed out for user %s", request.user.id)
-        return JsonResponse(
-            {"success": False, "error": "LLM backend timed out. Please try again."},
-            status=504,
-        )
-    except RetrievalError as exc:
-        logger.exception("Retrieval failed for user %s", request.user.id)
-        return JsonResponse({"success": False, "error": str(exc)}, status=500)
-    except Exception as exc:  # noqa: BLE001 - last-resort guard
-        logger.exception("Unexpected RAG error for user %s", request.user.id)
-        return JsonResponse(
-            {"success": False, "error": "An unexpected error occurred while answering."},
+            {"success": False, "error": str(exc)},
             status=500,
         )
 
-    return JsonResponse({"success": True, **result})
+    except LLMConnectionError as exc:
+        logger.exception("Ollama offline for user %s", request.user.id)
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "LLM backend offline. Please check that Ollama is running.",
+            },
+            status=503,
+        )
+
+    except LLMTimeoutError as exc:
+        logger.exception("Ollama timed out for user %s", request.user.id)
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "LLM backend timed out. Please try again.",
+            },
+            status=504,
+        )
+
+    except RetrievalError as exc:
+        logger.exception("Retrieval failed for user %s", request.user.id)
+        return JsonResponse(
+            {"success": False, "error": str(exc)},
+            status=500,
+        )
+
+    except Exception as exc:
+        logger.exception(
+            "Unexpected RAG error for user %s",
+            request.user.id,
+        )
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "An unexpected error occurred while answering.",
+            },
+            status=500,
+        )
+
+    # ------------------------------------------------------------
+    # Save conversation in database
+    # ------------------------------------------------------------
+
+    # ------------------------------------------------------------
+    # Save conversation in database
+    # ------------------------------------------------------------
+
+    answer = result.get("answer", "")
+
+    try:
+        # Save user's question
+        ChatMessage.objects.create(
+            chat=current_chat,
+            role="user",
+            content=question,
+        )
+
+        # Save AI's answer
+        ChatMessage.objects.create(
+            chat=current_chat,
+            role="assistant",
+            content=answer,
+        )
+
+    except Exception:
+        logger.exception(
+            "Failed to save chat history for user %s",
+            request.user.id,
+        )
+
+        # Do not break the actual chat response if history saving fails.
+
+    return JsonResponse(
+        {
+            "success": True,
+            "chat_id": current_chat.id,
+            **result,
+        }
+    )
 
 
 # ------------------------------------------------------------------
@@ -521,8 +605,7 @@ def save_user_settings(request):
 # ------------------------------------------------------------------
 # History
 # ------------------------------------------------------------------
-VALID_ACTIVITY_TYPES = {"search", "upload", "extraction"}
-
+VALID_ACTIVITY_TYPES = {"search", "upload", "extraction", "chat"}
 
 @login_required
 @require_GET
@@ -530,13 +613,17 @@ def get_history(request):
     raw_history = request.session.get("uni_activity", [])
 
     history = []
+
     if isinstance(raw_history, list):
         for entry in raw_history:
             if not isinstance(entry, dict):
                 continue
+
             activity_type = entry.get("type")
+
             if activity_type not in VALID_ACTIVITY_TYPES:
                 activity_type = "search"
+
             history.append(
                 {
                     "type": activity_type,
@@ -546,18 +633,70 @@ def get_history(request):
                 }
             )
 
-    # Newest first, capped at the last 100 entries.
+    # ------------------------------------------------------------
+    # Chat history from database
+    # ------------------------------------------------------------
+
+    chats = Chat.objects.filter(user=request.user).order_by("-updated_at")
+
+    for chat_obj in chats:
+        history.append(
+            {
+                "type": "chat",
+                "title": chat_obj.title,
+                "meta": "Chat",
+                "time": chat_obj.updated_at.strftime("%Y-%m-%d %H:%M:%S"),
+                "chat_id": chat_obj.id,
+            }
+        )
+
+    # Newest first
+    history.sort(key=lambda item: item.get("time", ""), reverse=True)
+
+    # Keep last 100 entries
     history = history[:100]
 
     return JsonResponse({"success": True, "history": history})
 
+@login_required
+@require_GET
+def get_chat_conversation(request, chat_id):
+    try:
+        chat_obj = Chat.objects.prefetch_related("messages").get(id=chat_id, user=request.user)
+    except Chat.DoesNotExist:
+        return JsonResponse({"success": False, "error": "Chat not found."}, status=404)
+
+    messages = [
+        {
+            "role": message.role,
+            "content": message.content,
+            "time": message.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        for message in chat_obj.messages.all()
+    ]
+
+    return JsonResponse(
+        {
+            "success": True,
+            "chat_id": chat_obj.id,
+            "title": chat_obj.title,
+            "messages": messages,
+        }
+    )
 
 @login_required
 @require_POST
 def clear_history(request):
-    had_history = bool(request.session.get("uni_activity"))
+    had_history = bool(request.session.get("uni_activity")) or Chat.objects.filter(user=request.user).exists()
+
     request.session["uni_activity"] = []
     request.session.modified = True
+
+    try:
+        Chat.objects.filter(user=request.user).delete()
+    except Exception:
+        logger.exception("Failed to clear chat history for user %s", request.user.id)
+
     return JsonResponse(
         {
             "success": True,

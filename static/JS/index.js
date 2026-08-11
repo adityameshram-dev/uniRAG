@@ -2,6 +2,7 @@
 const csrftoken = document.querySelector('meta[name="csrf-token"]')?.content || "";
 const state = {
     currentTab: "all",
+    currentChatId: null,
     sources: [],
     isProcessing: false,
     isExtracting: false,
@@ -519,6 +520,10 @@ function askQuestion(question) {
     formData.append("question", question);
     formData.append("top_k", "5");
 
+    if (state.currentChatId) {
+        formData.append("chat_id", state.currentChatId);
+    }
+
     fetch("/workspace/chat/", {
         method: "POST",
         body: formData,
@@ -535,6 +540,13 @@ function askQuestion(question) {
                 );
                 return;
             }
+
+            if (data.chat_id) {
+                state.currentChatId = data.chat_id;
+
+            }
+
+
             appendBotMarkdown(`## Answer\n\n${data.answer || "No answer."}`);
 
             // Render the retrieved source documents into the right Sources panel.
@@ -559,6 +571,39 @@ function escapeHtml(text) {
     div.textContent = text == null ? "" : String(text);
     return div.innerHTML;
 }
+
+window.UniRAGChat = {
+    loadChatConversation: async function (chatId) {
+        if (!chatId) return;
+        try {
+            const response = await fetch(`/workspace/api/history/chat/${encodeURIComponent(chatId)}/`, {
+                headers: { "X-Requested-With": "XMLHttpRequest" }
+            });
+            const data = await response.json();
+            if (!data.success) {
+                console.error("Failed to load chat conversation:", data.error);
+                return;
+            }
+
+            state.currentChatId = data.chat_id;
+            chatLog.innerHTML = "";
+            state.sources = [];
+            renderSources([]);
+
+            data.messages.forEach(function (message) {
+                if (message.role === "assistant") {
+                    appendBotMarkdown(message.content || "");
+                } else {
+                    appendUserMessage(message.content || "");
+                }
+            });
+
+            chatInput.focus();
+        } catch (error) {
+            console.error("Load chat conversation error:", error);
+        }
+    }
+};
 
 /* ------------------------------------------------------------------
  * Sources panel rendering

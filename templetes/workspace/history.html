@@ -1,8 +1,9 @@
 <div class="settings-modal-content" id="historyContent">
     <div class="settings-header">
         <div class="settings-header-text">
-            <h2 id="historyTitle">History</h2>
-            <p>Review your past searches and interactions.</p>
+            <h2 id="historyTitle">Chat History</h2>
+            <p>Review saved chat sessions, uploads, and extraction activity in one place.</p>
+            <p class="history-header-note">Click a saved conversation to reopen it in the chat interface.</p>
         </div>
 
         <button type="button"
@@ -41,9 +42,9 @@
                             <input type="radio" name="historyType" value="all" checked hidden>
                             All
                         </label>
-                        <label class="history-type-chip" data-type="search">
-                            <input type="radio" name="historyType" value="search" hidden>
-                            Searches
+                        <label class="history-type-chip" data-type="chat">
+                            <input type="radio" name="historyType" value="chat" hidden>
+                            Chat History
                         </label>
                         <label class="history-type-chip" data-type="upload">
                             <input type="radio" name="historyType" value="upload" hidden>

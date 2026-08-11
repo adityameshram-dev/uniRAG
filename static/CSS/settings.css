@@ -120,6 +120,11 @@
     border-bottom: 1px solid var(--settings-border);
 }
 
+.settings-header-text {
+    flex: 1;
+    min-width: 0;
+}
+
 .settings-header h2 {
     margin: 0;
     font-size: 24px;

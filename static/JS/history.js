@@ -6,9 +6,9 @@
     function escapeHtml(str) {
         var s = String(str == null ? "" : str);
         return s.replace(/&/g, '&amp;')
-                .replace(/</g, '<')
-                .replace(/>/g, '>')
-                .replace(/"/g, '"')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
     }
 
@@ -82,7 +82,11 @@
                 if (!historyList) return;
 
                 let filtered = items;
-                if (activeType !== "all") {
+                if (activeType === "all") {
+                    filtered = filtered.filter(function (item) {
+                        return item.type !== "chat";
+                    });
+                } else if (activeType !== "all") {
                     filtered = filtered.filter(function (item) {
                         return item.type === activeType;
                     });
@@ -107,10 +111,14 @@
                 }
 
                 let html = "";
-                const iconMap = { search: "🔍", upload: "📄", extraction: "⚙️" };
+                const iconMap = { search: "🔍", chat: "💬", upload: "📄", extraction: "⚙️" };
                 filtered.forEach(function (item) {
+                    const isChat = item.type === "chat";
+                    const itemClass = isChat ? "history-item history-item-chat" : "history-item";
+                    const chatData = item.chat_id ? ` data-chat-id="${escapeHtml(item.chat_id)}"` : "";
+
                     html += `
-                        <div class="history-item">
+                        <div class="${itemClass}"${chatData}>
                             <div class="history-item-icon ${item.type}">
                                 ${iconMap[item.type] || "📌"}
                             </div>
@@ -123,6 +131,18 @@
                     `;
                 });
                 historyList.innerHTML = html;
+
+                // Attach click listeners to chat history items.
+                historyList.querySelectorAll('.history-item-chat').forEach(function (item) {
+                    item.addEventListener('click', function () {
+                        const chatId = item.dataset.chatId;
+                        if (!chatId) return;
+                        if (window.UniRAGChat && typeof window.UniRAGChat.loadChatConversation === 'function') {
+                            window.UniRAGChat.loadChatConversation(chatId);
+                            ProfilePopup.close();
+                        }
+                    });
+                });
             };
 
             // Type chips
