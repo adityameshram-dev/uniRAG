@@ -12,6 +12,55 @@
                 .replace(/'/g, '&#39;');
     }
 
+    // Parse a history timestamp ("YYYY-MM-DD HH:MM:SS" or ISO-like) into a Date.
+    function parseHistoryTime(value) {
+        if (!value) return null;
+        var m = String(value).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
+        if (m) {
+            return new Date(
+                Number(m[1]),
+                Number(m[2]) - 1,
+                Number(m[3]),
+                Number(m[4]),
+                Number(m[5]),
+                Number(m[6])
+            );
+        }
+        var d = new Date(String(value).replace(" ", "T"));
+        return isNaN(d.getTime()) ? null : d;
+    }
+
+    // Check whether an item's timestamp falls inside the selected date range.
+    function matchesDateRange(itemTime, range) {
+        if (!range || range === "all" || range === "custom") return true;
+        var date = parseHistoryTime(itemTime);
+        if (!date) return false;
+
+        var now = new Date();
+        var startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        var startOfYesterday = new Date(startOfToday);
+        startOfYesterday.setDate(startOfToday.getDate() - 1);
+
+        switch (range) {
+            case "today":
+                return date >= startOfToday;
+            case "yesterday":
+                return date >= startOfYesterday && date < startOfToday;
+            case "last7": {
+                var cutoff7 = new Date(startOfToday);
+                cutoff7.setDate(startOfToday.getDate() - 7);
+                return date >= cutoff7;
+            }
+            case "last30": {
+                var cutoff30 = new Date(startOfToday);
+                cutoff30.setDate(startOfToday.getDate() - 30);
+                return date >= cutoff30;
+            }
+            default:
+                return true;
+        }
+    }
+
     window.UniRAGPopupPages.history = {
         // Passed a container (the #profileContent fragment root)
         init: function (container) {
@@ -19,6 +68,8 @@
             const typeChips = container.querySelectorAll(".history-type-chip");
             const dateRange = container.querySelector("#historyDateRange");
             const clearBtn = container.querySelector("#clearHistoryBtn");
+            const clearModal = container.querySelector("#clearHistoryModal");
+            const confirmClearBtn = container.querySelector("#confirmClearHistoryBtn");
             const csrf = document.querySelector('meta[name="csrf-token"]')?.content || "";
 
             let items = [];
@@ -32,16 +83,24 @@
 
                 let filtered = items;
                 if (activeType !== "all") {
-                    filtered = items.filter(function (item) {
+                    filtered = filtered.filter(function (item) {
                         return item.type === activeType;
+                    });
+                }
+                if (activeRange !== "all") {
+                    filtered = filtered.filter(function (item) {
+                        return matchesDateRange(item.time, activeRange);
                     });
                 }
 
                 if (filtered.length === 0) {
+                    const hasItems = items.length > 0;
                     historyList.innerHTML = `
                         <div class="history-empty-state">
-                            <p>No history items found.</p>
-                            <p class="history-empty-hint">Your activity will appear here once you start using UniRAG.</p>
+                            <p>${hasItems ? "No history items match your filters." : "No history items found."}</p>
+                            <p class="history-empty-hint">${hasItems
+                                ? "Try changing the date range or activity type."
+                                : "Your activity will appear here once you start using UniRAG."}</p>
                         </div>
                     `;
                     return;
@@ -89,24 +148,44 @@
                 });
             }
 
+            // ---- Clear All History confirmation modal ----
+            function openClearModal() {
+                if (clearModal) clearModal.classList.add("open");
+            }
+
+            function closeClearModal() {
+                if (clearModal) clearModal.classList.remove("open");
+            }
+
             if (clearBtn) {
                 clearBtn.addEventListener("click", function () {
-                    if (confirm("Are you sure you want to clear all history? This action cannot be undone.")) {
-                        fetch("/workspace/api/history/clear/", {
-                            method: "POST",
-                            headers: { "X-CSRFToken": csrf }
+                    openClearModal();
+                });
+            }
+
+            if (clearModal) {
+                clearModal.querySelectorAll("[data-close-clear-history-modal]").forEach(function (el) {
+                    el.addEventListener("click", closeClearModal);
+                });
+            }
+
+            if (confirmClearBtn) {
+                confirmClearBtn.addEventListener("click", function () {
+                    closeClearModal();
+                    fetch("/workspace/api/history/clear/", {
+                        method: "POST",
+                        headers: { "X-CSRFToken": csrf }
+                    })
+                        .then(function (res) { return res.json(); })
+                        .then(function (data) {
+                            if (data.success) {
+                                items = [];
+                                self.render();
+                            }
                         })
-                            .then(function (res) { return res.json(); })
-                            .then(function (data) {
-                                if (data.success) {
-                                    items = [];
-                                    self.render();
-                                }
-                            })
-                            .catch(function (err) {
-                                console.error("Clear history error:", err);
-                            });
-                    }
+                        .catch(function (err) {
+                            console.error("Clear history error:", err);
+                        });
                 });
             }
 
