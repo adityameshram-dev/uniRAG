@@ -15,11 +15,11 @@
     <div class="reset-container" id="resetContainer">
 
         <section class="reset-card">
-            <form id="resetForm" method="post" action="{% url 'reset' %}" novalidate>
+            <form id="resetForm" method="post" action="" novalidate>
                 {% csrf_token %}
                 <div class="reset-header">
                     <h1>Reset Password</h1>
-                    <span>Enter your email and we'll send you a reset link.</span>
+                    <span>Enter a new password for your account.</span>
                 </div>
 
                 <div class="social">
@@ -39,18 +39,32 @@
                     </a>
                 </div>
 
-                <input type="password" name="password" placeholder="Enter New Password" autocomplete="new-password" required>
+                <input type="password" name="password" placeholder="Enter New Password" autocomplete="new-password"
+                    required>
 
-                <input type="password" name="confirmPassword" placeholder="Re-Enter Password" autocomplete="new-password" required>
+                <input type="password" name="confirmPassword" placeholder="Re-Enter Password"
+                    autocomplete="new-password" required>
 
                 <button type="submit" id="resetSubmit">
                     Reset Password
                 </button>
 
-                <div id="resetError" class="form-error" aria-live="polite">
-                    {% if message %}{{ message }}{% endif %}
+                <div 
+                    id="forgotMessage"
+                    class="
+                        {% if message_type == 'success' %}
+                            form-success
+                        {% elif message_type == 'error' %}
+                            form-error
+                        {% endif %}
+                    " aria-live="polite"
+                    >
+                    {% if message %}
+                    {{ message }}
+                    {% endif %}
                 </div>
-                
+
+
             </form>
         </section>
 

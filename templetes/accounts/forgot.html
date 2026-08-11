@@ -46,8 +46,19 @@
                     Send Reset Link
                 </button>
 
-                <div id="forgotError" class="form-error" aria-live="polite">
-                    {% if message %}{{ message }}{% endif %}
+                <div 
+                    id="forgotMessage"
+                    class="
+                        {% if message_type == 'success' %}
+                            form-success
+                        {% elif message_type == 'error' %}
+                            form-error
+                        {% endif %}
+                    " aria-live="polite"
+                    >
+                    {% if message %}
+                    {{ message }}
+                    {% endif %}
                 </div>
 
                 <div class="forgot-footer">

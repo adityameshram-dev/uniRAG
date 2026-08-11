@@ -27,7 +27,7 @@ urlpatterns = [
     path('api/chat/', include('apps.chat.urls')),
     path('logout/', logout_view, name='logout'),
     path('forgot-password/',forgot_view, name='forgot'),
-    path('reset-password/',reset_view, name='reset')
+    path("reset-password/<uidb64>/<token>/",reset_view, name='reset'),
 ]
 
 if settings.DEBUG:
