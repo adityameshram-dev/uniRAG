@@ -18,6 +18,7 @@
 
 * {
     box-sizing: border-box;
+
 }
 
 html {
@@ -384,7 +385,7 @@ body {
 }
 
 .feed-item[data-status="extracting"] .feed-status {
-    color: #f59e0b;
+    color: green;
 }
 
 .feed-item[data-status="completed"] .feed-status {
@@ -577,6 +578,8 @@ body {
     line-height: 1.48;
     font-size: 13px;
     display: inline-block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .user-message .message-content {
@@ -587,6 +590,9 @@ body {
     padding: 8px 11px;
     max-width: min(46%, 420px);
     box-shadow: 0 6px 14px rgba(109, 91, 208, 0.14);
+
+    text-align: left;
+    text-indent: 0;
 }
 
 .bot-message .message-content {
@@ -818,15 +824,20 @@ body {
 
 .chat-input-box {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     gap: 8px;
     width: 100%;
     background: #fff;
     border: 1px solid #e5e7eb;
     border-radius: 999px;
     padding: 4px 4px 4px 12px;
+    box-sizing: border-box;
     transition: border-color .2s ease, box-shadow .2s ease;
     box-shadow: 0 5px 14px rgba(15, 23, 42, 0.04);
+}
+
+.chat-input-box.multiline {
+    border-radius: 18px;
 }
 
 .chat-input-box:focus-within {
@@ -834,15 +845,52 @@ body {
     box-shadow: 0 0 0 3px rgba(109, 91, 208, 0.1), 0 6px 16px rgba(15, 23, 42, 0.05);
 }
 
-.chat-input-box input {
+.chat-input-box textarea {
     flex: 1;
+    min-width: 0;
+    width: 100%;
+
+    height: 22px;
+    min-height: 22px;
+    max-height: 180px;
+
+    margin: 0;
+    padding: 0;
+
     border: none;
     outline: none;
-    font-size: 13px;
-    padding: 6px 0;
+    resize: none;
+
+    box-sizing: border-box;
+
     font-family: inherit;
+    font-size: 13px;
+    line-height: 22px;
+
     background: transparent;
     color: var(--text);
+
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+
+    overflow-x: hidden;
+    overflow-y: auto;
+
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.chat-input-box textarea::-webkit-scrollbar {
+    display: none;
+}
+
+.chat-input-box textarea {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.chat-input-box textarea::-webkit-scrollbar {
+    display: none;
 }
 
 .btn-send {

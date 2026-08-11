@@ -383,28 +383,64 @@ uploadRows.forEach(row => {
 const chatForm = document.getElementById("chatForm");
 const chatInput = document.getElementById("chatInput");
 const sendBtn = document.querySelector(".btn-send");
-sendBtn.disabled = true;
+function autoResizeChatInput() {
+    const maxHeight = 180;
+    const minHeight = 22;
+
+    // Reset height before calculating the new content height
+    chatInput.style.height = "auto";
+
+    const contentHeight = chatInput.scrollHeight;
+
+    const newHeight = Math.max(
+        minHeight,
+        Math.min(contentHeight, maxHeight)
+    );
+
+    chatInput.style.height = newHeight + "px";
+
+    // Change the outer input shape when multiple lines are present
+    if (contentHeight > minHeight) {
+        chatInput.closest(".chat-input-box").classList.add("multiline");
+    } else {
+        chatInput.closest(".chat-input-box").classList.remove("multiline");
+    }
+
+    // Keep the latest typed line visible after reaching max height
+    if (contentHeight > maxHeight) {
+        chatInput.scrollTop = chatInput.scrollHeight;
+    } else {
+        chatInput.scrollTop = 0;
+    }
+}
+
+
 chatInput.addEventListener("input", function () {
     if (chatInput.value.trim() === "") {
         sendBtn.disabled = true;
         sendBtn.classList.remove("active");
-    }
-    else {
+    } else {
         sendBtn.disabled = false;
         sendBtn.classList.add("active");
     }
+
+    autoResizeChatInput();
 });
+
+sendBtn.disabled = true;
+
 function appendUserMessage(message) {
     const bubble = document.createElement("div");
     bubble.className = "message user-message";
+
     bubble.innerHTML = `
-        <div class="message-content">
-            ${message}
-        </div>
+        <div class="message-content">${escapeHtml(message)}</div>
     `;
+
     chatLog.appendChild(bubble);
     chatLog.scrollTop = chatLog.scrollHeight;
 }
+
 function appendBotMessage(text) {
     const bubble = document.createElement("div");
     bubble.className = "message bot-message";
@@ -459,10 +495,18 @@ function removeTyping() {
 }
 chatInput.addEventListener("keydown", function (event) {
     if (event.key === "Enter") {
+
+        // Shift + Enter → new line
+        if (event.shiftKey) {
+            return;
+        }
+
+        // Enter → send message
         event.preventDefault();
         chatForm.requestSubmit();
     }
 });
+
 function askQuestion(question) {
     if (state.isProcessing) return;
     if (!question.trim()) return;
@@ -644,10 +688,18 @@ document.querySelectorAll(".tab").forEach(function (tab) {
 });
 chatForm.addEventListener("submit", function (e) {
     e.preventDefault();
-    const question = chatInput.value.trim();
-    if (!question) return;
+
+    const question = chatInput.value;
+
+    if (!question.trim()) return;
     askQuestion(question);
+
     chatInput.value = "";
+
+    chatInput.style.height = "22px";
+    chatInput.scrollTop = 0;
+    chatInput.closest(".chat-input-box").classList.remove("multiline");
+
     sendBtn.disabled = true;
     sendBtn.classList.remove("active");
 });
@@ -686,7 +738,7 @@ const ProfilePopup = (() => {
     const content = document.getElementById("profileContent");
     const dropdown = document.getElementById("profileDropdown");
 
-let currentPage = null;
+    let currentPage = null;
     let lastFocused = null;
     let requestToken = 0;
     let closing = false;
@@ -842,7 +894,7 @@ let currentPage = null;
             });
     }
 
-function finishClose() {
+    function finishClose() {
         // Guard so finishClose runs only once even if both the
         // transitionend listener and the setTimeout fire.
         if (!closing) return;
