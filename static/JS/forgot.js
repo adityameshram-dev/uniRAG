@@ -1,71 +1,27 @@
 "use strict";
 
-const forgotForm = document.getElementById("forgotForm");
-const forgotSubmit = document.getElementById("forgotSubmit");
-const forgotError = document.getElementById("forgotError");
+console.log("forgot.js loaded");
 
-function showError(element, message) {
-    element.textContent = message;
-}
+document.addEventListener("DOMContentLoaded", function () {
+    const forgotForm = document.getElementById("forgotForm");
+    const forgotSubmit = document.getElementById("forgotSubmit");
 
-function clearError(element) {
-    element.textContent = "";
-}
-
-function setLoading(button, text) {
-    button.disabled = true;
-    button.dataset.original = button.textContent;
-    button.textContent = text;
-}
-
-function resetButton(button) {
-    button.disabled = false;
-    if (button.dataset.original) {
-        button.textContent = button.dataset.original;
-    }
-}
-
-function isValidEmail(email) {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-}
-
-forgotForm.addEventListener("submit", function (event) {
-    event.preventDefault();
-    clearError(forgotError);
-
-    const email = forgotForm.email.value.trim();
-
-    if (!email) {
-        showError(forgotError, "Please enter your email address.");
+    if (!forgotForm || !forgotSubmit) {
+        console.error("Forgot form or button not found!");
         return;
     }
 
-    if (!isValidEmail(email)) {
-        showError(forgotError, "Enter a valid email address.");
-        return;
-    }
+    forgotForm.addEventListener("submit", function (event) {
 
-    setLoading(forgotSubmit, "Sending...");
+        event.preventDefault();
 
-    setTimeout(() => {
-        resetButton(forgotSubmit);
-        forgotForm.submit();
-    }, 700);
-});
+        forgotSubmit.disabled = true;
+        forgotSubmit.textContent = "Sending...";
 
-forgotForm.email.addEventListener("input", () => {
-    clearError(forgotError);
-});
+        setTimeout(function () {
+            forgotForm.submit();
+        }, 500);
 
-document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-        clearError(forgotError);
-    }
-});
+    });
 
-window.addEventListener("load", () => {
-    const firstInput = document.querySelector(".forgot-card input");
-    if (firstInput) {
-        firstInput.focus();
-    }
 });
