@@ -58,6 +58,7 @@ def generate_metadata(text, file_path, file_type, user_id=None, chat_id=None):
         "document_type": file_type,
         "file_size_mb": get_file_size_mb(file_path),
         "pages": count_pages(file_path),
+        "total_pages": count_pages(file_path),
         "upload_date": get_upload_date(),
         "language": get_language(file_path),
         "word_count": count_words(text),

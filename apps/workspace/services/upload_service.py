@@ -3,7 +3,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from apps.documents.extractor import extract
+from apps.documents.extractor import extract, extract_pages
 from apps.RAG.pipeline import process_document
 
 from django.conf import settings
@@ -200,6 +200,10 @@ class UploadService:
                 request.session.modified = True
 
                 extracted_text = extract(file_path)
+                # Page-aware extraction for PDFs (per-physical-page text) so
+                # the pipeline can store page_start/page_end per chunk. Other
+                # file types return None -> no page attribution.
+                pages = extract_pages(file_path)
 
                 process_document(
                     extracted_text,
@@ -207,6 +211,7 @@ class UploadService:
                     rec["type"],
                     user_id=request.user.id,
                     chat_id=chat_id,
+                    pages=pages,
                 )
 
                 rec["extracted"] = True

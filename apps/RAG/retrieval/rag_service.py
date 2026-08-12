@@ -162,6 +162,7 @@ class RAGService:
         result = {
             "answer": answer,
             "sources": self._build_sources(records),
+            "document_sources": self._build_document_sources(records),
             "retrieved_chunks": records,
         }
         if config.include_timings:
@@ -226,6 +227,8 @@ class RAGService:
                     "document_type": record.get("document_type")
                     or record.get("extension"),
                     "page": page,
+                    "page_start": record.get("page_start"),
+                    "page_end": record.get("page_end"),
                     "chunk_index": chunk_index,
                     "language": record.get("language"),
                     "similarity": similarity,
@@ -233,6 +236,103 @@ class RAGService:
                 }
             )
         return sources
+
+    @staticmethod
+    def _build_document_sources(
+        records: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """Aggregate retrieved chunks into document-level sources.
+
+        Each element of the returned list corresponds to one distinct source
+        document that contributed evidence to the retrieval. It carries:
+
+        * ``evidence_percent`` - the share of the retrieved chunks attributable
+          to this document (chunk-count based). This is *retrieved evidence
+          contribution*, NOT a percentage of the generated answer.
+        * ``pages`` - the deduplicated, sorted list of physical pages the
+          evidence came from (PDF only). Empty for non-PDF or legacy chunks.
+        * ``page_start`` / ``page_end`` - the min/max of ``pages`` for a compact
+          "Pages 11-13" label.
+        * ``chunks`` - per-chunk detail (page + similarity + preview) for the
+          frontend's expandable panel.
+
+        Evidence is based on the count of retrieved chunks per document rather
+        than the FAISS distance, because the index is an ``IndexFlatL2`` over
+        non-normalized embeddings -- raw L2 distances are not comparable
+        percentage shares across chunks/documents. Chunk count directly and
+        honestly represents the share of the retrieved (top-K) evidence.
+        """
+        groups: dict[str, dict[str, Any]] = {}
+
+        for record in records:
+            file_name = record.get("file_name") or record.get("filename") or "Unknown"
+            group = groups.setdefault(
+                file_name,
+                {
+                    "file_name": file_name,
+                    "document_type": record.get("document_type")
+                    or record.get("extension"),
+                    "chunk_count": 0,
+                    "pages": [],
+                    "page_start": None,
+                    "page_end": None,
+                    "chunks": [],
+                },
+            )
+            group["chunk_count"] += 1
+
+            # Collect the real physical pages this chunk came from (dedup later).
+            page_start = record.get("page_start")
+            page_end = record.get("page_end")
+            if page_start is not None and page_end is not None:
+                try:
+                    for page_number in range(int(page_start), int(page_end) + 1):
+                        if page_number not in group["pages"]:
+                            group["pages"].append(page_number)
+                except (TypeError, ValueError):
+                    pass
+
+            # Per-chunk detail for the expandable source view.
+            distance = record.get("_distance")
+            similarity = None
+            if distance is not None:
+                similarity = round(1.0 / (1.0 + float(distance)), 4)
+
+            text = record.get("text") or record.get("chunk_text") or ""
+            preview = " ".join(str(text).split())
+            if len(preview) > 180:
+                preview = preview[:180].rstrip() + "…"
+
+            group["chunks"].append(
+                {
+                    "chunk_id": record.get("chunk_id"),
+                    "chunk_index": record.get("chunk_index"),
+                    "page_start": record.get("page_start"),
+                    "page_end": record.get("page_end"),
+                    "similarity": similarity,
+                    "preview": preview,
+                }
+            )
+
+        total = sum(group["chunk_count"] for group in groups.values()) or 1
+        document_sources: list[dict[str, Any]] = []
+        for group in groups.values():
+            group["pages"] = sorted(group["pages"])
+            if group["pages"]:
+                group["page_start"] = group["pages"][0]
+                group["page_end"] = group["pages"][-1]
+            group["evidence_percent"] = round(group["chunk_count"] / total * 100)
+            document_sources.append(group)
+
+        # Most evidence first; ties broken by chunk count, then file name.
+        document_sources.sort(
+            key=lambda g: (
+                -g["evidence_percent"],
+                -g["chunk_count"],
+                str(g["file_name"]).lower(),
+            )
+        )
+        return document_sources
 
 
 def run_rag(

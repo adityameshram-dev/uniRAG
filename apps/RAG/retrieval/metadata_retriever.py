@@ -14,6 +14,9 @@ PASSTHROUGH_FIELDS = (
     "document_type",
     "file_size_mb",
     "pages",
+    "total_pages",
+    "page_start",
+    "page_end",
     "upload_date",
     "language",
     "word_count",
@@ -74,18 +77,33 @@ class MetadataRetriever:
         """
         Shape a stored metadata record into the retrieval output schema.
 
-        Extra stored fields are preserved so filters/context can use them.
+        ``page`` is derived ONLY from the per-chunk ``page_start``/``page_end``
+        fields (the real pages a chunk came from). It is never taken from the
+        document's total page count. Extra stored fields are preserved so
+        filters/context can use them.
         """
         result: dict[str, Any] = {
             "chunk_id": vector_id,
             "text": record.get("chunk_text", ""),
             "file_name": record.get("filename", ""),
-            "page": record.get("pages"),
         }
 
         for field in PASSTHROUGH_FIELDS:
             if field in record:
                 result[field] = record[field]
+
+        # Convenience alias: real source page(s) as a single display value.
+        page_start = result.get("page_start")
+        page_end = result.get("page_end")
+        if page_start is not None:
+            try:
+                start_i = int(page_start)
+                end_i = int(page_end) if page_end is not None else start_i
+                result["page"] = start_i if start_i == end_i else f"{start_i}\u2013{end_i}"
+            except (TypeError, ValueError):
+                result["page"] = None
+        else:
+            result["page"] = None
 
         # Preserve any additional custom fields from the stored record.
         for key, value in record.items():
