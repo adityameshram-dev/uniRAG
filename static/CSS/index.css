@@ -385,7 +385,7 @@ body {
 }
 
 .feed-item[data-status="extracting"] .feed-status {
-    color: red;
+    color: orange;
 }
 
 .feed-item[data-status="completed"] .feed-status {
@@ -927,6 +927,141 @@ body {
     margin: 8px 0 0;
 }
 
+.newchat {
+    position: relative;
+    margin-left: 620px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: #2563EB;
+    text-decoration: none;
+
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.15px;
+
+    padding: 5px 8px;
+
+    border-radius: 7px;
+
+    background: linear-gradient(135deg,
+            rgba(37, 99, 235, 0.06),
+            rgba(59, 130, 246, 0.02));
+
+    transition:
+        color 0.25s ease,
+        transform 0.25s cubic-bezier(.4, 0, .2, 1),
+        background 0.25s ease,
+        box-shadow 0.25s ease;
+}
+
+
+/* ✦ Small + symbol */
+.newchat::before {
+    content: "+";
+
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 17px;
+    height: 17px;
+
+    border-radius: 5px;
+
+    background: linear-gradient(135deg,
+            #2563EB,
+            #3B82F6);
+
+    color: #ffffff;
+
+    font-size: 16px;
+    font-weight: 400;
+    line-height: 1;
+
+    box-shadow:
+        0 3px 7px rgba(37, 99, 235, 0.25),
+        inset 0 1px 0 rgba(255, 255, 255, 0.25);
+
+    transition:
+        transform 0.3s ease,
+        box-shadow 0.3s ease;
+}
+
+
+/* ✨ Animated underline */
+.newchat::after {
+    content: "";
+
+    position: absolute;
+
+    left: 8px;
+    right: 8px;
+    bottom: 1px;
+
+    height: 1.5px;
+
+    border-radius: 10px;
+
+    background: linear-gradient(90deg,
+            #2563EB,
+            #60A5FA,
+            #2563EB);
+
+    transform: scaleX(0);
+    transform-origin: center;
+
+    transition:
+        transform 0.3s ease;
+}
+
+
+/* Hover */
+.newchat:hover {
+    color: #1D4ED8;
+
+    transform: translateY(-2px);
+
+    background: linear-gradient(135deg,
+            rgba(37, 99, 235, 0.11),
+            rgba(59, 130, 246, 0.05));
+
+    box-shadow:
+        0 6px 16px rgba(37, 99, 235, 0.13),
+        0 0 14px rgba(59, 130, 246, 0.08);
+}
+
+
+/* Icon hover */
+.newchat:hover::before {
+    transform: rotate(90deg) scale(1.08);
+
+    box-shadow:
+        0 5px 12px rgba(37, 99, 235, 0.35),
+        0 0 8px rgba(59, 130, 246, 0.20);
+}
+
+
+/* Underline animation */
+.newchat:hover::after {
+    transform: scaleX(1);
+}
+
+
+/* Click */
+.newchat:active {
+    transform: translateY(0) scale(0.97);
+}
+
+
+/* Keyboard focus */
+.newchat:focus-visible {
+    outline: none;
+
+    box-shadow:
+        0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
 @media (max-width: 640px) {
     .topbar {
         padding: 10px 12px;
@@ -1274,110 +1409,364 @@ body {
     letter-spacing: .5px;
 }
 
+/* =========================================
+   PROFILE MENU
+   ========================================= */
+
 .profile-menu {
     position: relative;
-
 }
+
+
+/* =========================================
+   PROFILE AVATAR
+   ========================================= */
+
+.profile-avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+
+    display: flex;
+    justify-content: center;
+    align-items: center;
+
+    cursor: pointer;
+    user-select: none;
+
+    position: relative;
+    z-index: 2;
+
+    overflow: hidden;
+
+    border: 2px solid rgba(37, 99, 235, 0.18);
+
+    box-shadow:
+        0 3px 10px rgba(37, 99, 235, 0.12),
+        0 0 0 3px rgba(37, 99, 235, 0.04);
+
+    transition:
+        transform .25s cubic-bezier(.4, 0, .2, 1),
+        box-shadow .25s ease,
+        border-color .25s ease;
+}
+
+.profile-avatar:hover {
+    transform: translateY(-1px);
+
+    border-color: rgba(37, 99, 235, 0.45);
+
+    box-shadow:
+        0 6px 16px rgba(37, 99, 235, 0.22),
+        0 0 0 4px rgba(37, 99, 235, 0.07);
+}
+
+
+.avatar-text {
+    color: white;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: .5px;
+}
+
+
+/* =========================================
+   PROFILE DROPDOWN
+   ========================================= */
 
 .profile-dropdown {
     position: absolute;
+
     top: 55px;
     right: 0;
-    width: 260px;
-    background: #fff;
-    border-radius: 14px;
-    box-shadow: 0 12px 30px rgba(0, 0, 0, .12);
-    border: 1px solid #e5e7eb;
+
+    width: 270px;
+
+    background:
+        linear-gradient(145deg,
+            #ffffff 0%,
+            #f8faff 100%);
+
+    border-radius: 15px;
+
+    border: 1px solid rgba(37, 99, 235, 0.12);
+
+    box-shadow:
+        0 18px 40px rgba(15, 23, 42, 0.14),
+        0 5px 15px rgba(37, 99, 235, 0.08),
+        0 0 0 1px rgba(255, 255, 255, 0.7);
+
     opacity: 0;
     visibility: hidden;
-    transform: translateY(-10px);
+
+    transform:
+        translateY(-10px) scale(.97);
+
+    transform-origin: top right;
+
     transition:
         opacity .25s ease,
-        transform .25s ease,
+        transform .25s cubic-bezier(.4, 0, .2, 1),
         visibility .25s;
+
     pointer-events: none;
+
     z-index: 10000;
+
+    overflow: hidden;
 }
+
 
 .profile-dropdown.show {
     opacity: 1;
     visibility: visible;
-    transform: translateY(0);
+
+    transform:
+        translateY(0) scale(1);
+
     pointer-events: auto;
 }
+
+
+/* =========================================
+   DROPDOWN HEADER
+   ========================================= */
 
 .dropdown-header {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 16px;
+
+    padding: 17px 16px;
+
+    background:
+        linear-gradient(135deg,
+            rgba(37, 99, 235, 0.07),
+            rgba(59, 130, 246, 0.025));
 }
+
+
+/* Header avatar */
 
 .dropdown-avatar {
     width: 46px;
     height: 46px;
+
     border-radius: 50%;
+
     display: flex;
     justify-content: center;
     align-items: center;
+
     color: white;
+
     font-size: 20px;
+
     flex-shrink: 0;
-}
-
-.dropdown-user h4 {
-    margin: 0;
-    font-size: 15px;
-    color: #111827;
-}
-
-.dropdown-user p {
-    margin: 3px 0 0;
-    font-size: 12px;
-    color: #6b7280;
-}
-
-.profile-dropdown hr {
-    border: none;
-    border-top: 1px solid #e5e7eb;
-    margin: 0;
-}
-
-.profile-dropdown a {
-    display: block;
-    padding: 12px 16px;
-    text-decoration: none;
-    color: #374151;
-    font-size: 14px;
-    transition: background .2s ease;
-}
-
-.profile-dropdown a:hover {
-    background: #f3f4f6;
-}
-
-.logout-link {
-    color: #dc2626 !important;
-    font-weight: 600;
-}
-
-
-
-.profile-avatar,
-.dropdown-avatar {
 
     overflow: hidden;
 
+    border: 2px solid rgba(255, 255, 255, 0.8);
+
+    box-shadow:
+        0 4px 12px rgba(37, 99, 235, 0.18),
+        0 0 0 3px rgba(37, 99, 235, 0.05);
 }
+
 
 .profile-avatar-img,
 .dropdown-avatar-img {
-
     width: 100%;
     height: 100%;
 
     object-fit: cover;
 
     border-radius: 50%;
+}
 
+
+/* =========================================
+   USER INFORMATION
+   ========================================= */
+
+.dropdown-user {
+    min-width: 0;
+}
+
+.dropdown-user h4 {
+    margin: 0;
+
+    font-size: 15px;
+    font-weight: 600;
+
+    color: #111827;
+
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dropdown-user p {
+    margin: 4px 0 0;
+
+    font-size: 12px;
+
+    color: #6b7280;
+
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+
+/* =========================================
+   DIVIDERS
+   ========================================= */
+
+.profile-dropdown hr {
+    border: none;
+
+    height: 1px;
+
+    background:
+        linear-gradient(90deg,
+            transparent,
+            #e5e7eb 15%,
+            #e5e7eb 85%,
+            transparent);
+
+    margin: 0;
+}
+
+
+/* =========================================
+   MENU ITEMS
+   ========================================= */
+
+.profile-dropdown a {
+    position: relative;
+
+    display: flex;
+    align-items: center;
+
+    margin: 3px 7px;
+
+    padding: 10px 14px;
+
+    border-radius: 8px;
+
+    text-decoration: none;
+
+    color: #374151;
+
+    font-size: 13.5px;
+    font-weight: 500;
+
+    transition:
+        color .22s ease,
+        background .22s ease,
+        transform .22s ease,
+        box-shadow .22s ease;
+}
+
+
+/* Blue hover */
+
+.profile-dropdown a:hover {
+    color: #1D4ED8;
+
+    background:
+        linear-gradient(135deg,
+            rgba(37, 99, 235, 0.10),
+            rgba(59, 130, 246, 0.045));
+
+    transform: translateX(3px);
+
+    box-shadow:
+        0 4px 10px rgba(37, 99, 235, 0.08);
+}
+
+
+/* Small animated blue indicator */
+
+.profile-dropdown a::before {
+    content: "";
+
+    position: absolute;
+
+    left: 0;
+
+    width: 3px;
+    height: 0;
+
+    border-radius: 10px;
+
+    background:
+        linear-gradient(180deg,
+            #2563EB,
+            #60A5FA);
+
+    transition:
+        height .22s ease;
+}
+
+
+.profile-dropdown a:hover::before {
+    height: 55%;
+}
+
+
+/* =========================================
+   LOGOUT
+   ========================================= */
+
+.profile-dropdown .logout-link {
+    color: #DC2626 !important;
+
+    font-weight: 600;
+
+    margin-bottom: 7px;
+}
+
+.profile-dropdown .logout-link:hover {
+    color: #B91C1C !important;
+
+    background:
+        linear-gradient(135deg,
+            rgba(220, 38, 38, 0.08),
+            rgba(239, 68, 68, 0.035));
+
+    box-shadow:
+        0 4px 10px rgba(220, 38, 38, 0.07);
+}
+
+
+/* Red indicator for logout */
+
+.profile-dropdown .logout-link::before {
+    background:
+        linear-gradient(180deg,
+            #DC2626,
+            #F87171);
+}
+
+
+/* =========================================
+   SMOOTH OPENING FEEL
+   ========================================= */
+
+.profile-dropdown.show .dropdown-header {
+    animation: profileHeaderIn .3s ease both;
+}
+
+@keyframes profileHeaderIn {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
