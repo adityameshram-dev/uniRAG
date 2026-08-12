@@ -33,6 +33,7 @@ class UploadService:
         request: HttpRequest,
         uploaded_file: UploadedFile | None,
         file_type: str | None,
+        chat_id: int | None = None,
     ) -> dict[str, Any]:
         normalized_type = cls.validate_upload(uploaded_file, file_type)
 
@@ -52,6 +53,7 @@ class UploadService:
             file_type=normalized_type,
             relative_path=str(destination.relative_to(settings.MEDIA_ROOT)),
             stored_name=stored_name,
+            chat_id=chat_id,
         )
         cls.store_in_session(request, record)
         return cls.build_response(record)
@@ -99,12 +101,14 @@ class UploadService:
         file_type: str,
         relative_path: str,
         stored_name: str,
+        chat_id: int | None = None,
     ) -> dict[str, Any]:
         return {
             "name": original_name,
             "type": file_type,
             "path": relative_path,
             "stored_as": stored_name,
+            "chat_id": chat_id,
         }
 
     @staticmethod
@@ -114,6 +118,7 @@ class UploadService:
             "type": record["type"],
             "path": record["path"],
             "stored_as": record["stored_as"],
+            "chat_id": record.get("chat_id"),
             "status": "uploaded",
         }
         uploaded_files = request.session.get("uploaded_files", [])
@@ -128,6 +133,7 @@ class UploadService:
             "filename": record["name"],
             "type": record["type"],
             "stored_as": record["stored_as"],
+            "chat_id": record.get("chat_id"),
         }
 
     @classmethod
@@ -189,12 +195,19 @@ class UploadService:
                 all_success = False
                 continue
 
+            chat_id = rec.get("chat_id")
             try:
                 request.session.modified = True
 
                 extracted_text = extract(file_path)
 
-                process_document(extracted_text, file_path, rec["type"], user_id=request.user.id)
+                process_document(
+                    extracted_text,
+                    file_path,
+                    rec["type"],
+                    user_id=request.user.id,
+                    chat_id=chat_id,
+                )
 
                 rec["extracted"] = True
                 request.session.modified = True

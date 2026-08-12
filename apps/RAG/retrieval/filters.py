@@ -21,6 +21,14 @@ def filter_by_user_id(record: dict[str, Any], user_id: Any) -> bool:
     return str(value) == str(user_id)
 
 
+def filter_by_chat_id(record: dict[str, Any], chat_id: Any) -> bool:
+    """Keep records whose ``chat_id`` equals the expected value."""
+    value = record.get("chat_id")
+    if value is None:
+        return False
+    return str(value) == str(chat_id)
+
+
 def filter_by_document(record: dict[str, Any], document: Any) -> bool:
     """Keep records whose filename/stored name matches the expected document."""
     target = str(document).strip().lower()
@@ -47,6 +55,7 @@ def filter_by_file_type(record: dict[str, Any], file_type: Any) -> bool:
 # Registry so callers can build the active filter list declaratively.
 FILTER_REGISTRY: dict[str, FilterPredicate] = {
     "user_id": filter_by_user_id,
+    "chat_id": filter_by_chat_id,
     "document": filter_by_document,
     "file_type": filter_by_file_type,
 }

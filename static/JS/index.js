@@ -200,6 +200,9 @@ async function processUpload(file, type) {
     const formData = new FormData();
     formData.append("file", file);
     formData.append("type", type);
+    if (state.currentChatId) {
+        formData.append("chat_id", String(state.currentChatId));
+    }
 
     try {
         const response = await fetch("/workspace/upload/", {
@@ -211,6 +214,9 @@ async function processUpload(file, type) {
         });
         const data = await response.json();
         if (data.success) {
+            if (data.chat_id) {
+                state.currentChatId = Number(data.chat_id);
+            }
             switch (type) {
                 case "pdf":
                     state.stats.pdfs++;
