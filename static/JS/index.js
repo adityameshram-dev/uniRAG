@@ -556,7 +556,12 @@ function askQuestion(question) {
             appendBotMarkdown(`## Answer\n\n${data.answer || "No answer."}`);
 
             // Render the retrieved source documents into the right Sources panel.
-            renderSources(data.sources || []);
+            // Prefer the grouped (document-level) payload; fall back to the
+            // legacy per-chunk payload for older cached responses.
+            const docSources = Array.isArray(data.document_sources) && data.document_sources.length
+                ? data.document_sources
+                : (data.sources || []);
+            renderSources(docSources);
         })
         .catch(error => {
             console.error("Chat error:", error);
@@ -650,6 +655,14 @@ function renderSources(sources) {
 
     const filtered = state.sources.filter(src => sourceContainsTab(src, state.currentTab));
 
+    // Detect the payload shape: document-level (grouped) entries expose
+    // evidence_percent/pages/chunks; the legacy per-chunk entries do not.
+    const isDocumentLevel = filtered.some(function (src) {
+        return src.evidence_percent != null
+            || Array.isArray(src.pages)
+            || Array.isArray(src.chunks);
+    });
+
     if (!state.sources.length) {
         sourcesBody.innerHTML = `
             <p class="results-empty">
@@ -692,38 +705,158 @@ function renderSources(sources) {
         `;
 
         members.forEach(function (source) {
-            const fileName = escapeHtml(source.file_name || "Unknown file");
-            const docType = escapeHtml(sourceTypeLabel(sourceCategory(source)));
-            const page = source.page != null && source.page !== "" ? escapeHtml(String(source.page)) : "";
-            const chunkIndex = source.chunk_index != null ? escapeHtml(String(source.chunk_index)) : "";
-            const similarity = source.similarity != null ? Number(source.similarity) : null;
-            const language = escapeHtml(source.language || "");
-            const preview = escapeHtml(source.preview || "");
-
-            const scoreDisplay = (similarity !== null && !isNaN(similarity))
-                ? `<span class="source-score">${(similarity * 100).toFixed(0)}%</span>`
-                : "";
-
-            html += `
-                <div class="source-card" style="animation-delay:${index * 60}ms">
-                    <div class="source-top">
-                        <span class="source-name" title="${fileName}">${fileName}</span>
-                        ${scoreDisplay}
-                    </div>
-                    <div class="source-tags">
-                        <span class="source-tag tag-type">${docType}</span>
-                        ${page ? `<span class="source-tag tag-page">Page ${page}</span>` : ""}
-                        ${chunkIndex ? `<span class="source-tag tag-chunk">Chunk ${chunkIndex}</span>` : ""}
-                        ${language ? `<span class="source-tag tag-lang">${language}</span>` : ""}
-                    </div>
-                    ${preview ? `<p class="source-preview">${preview}</p>` : ""}
-                </div>
-            `;
+            html += isDocumentLevel
+                ? renderDocumentSource(source, index)
+                : renderChunkSource(source, index);
             index += 1;
         });
     });
 
     sourcesBody.innerHTML = html;
+}
+/* ------------------------------------------------------------------
+ * Document-level source card (grouped by document).
+ * One card per source document, with a chunk-count evidence percentage,
+ * the deduplicated page range the evidence came from, and an expandable
+ * per-page preview section.
+ * ------------------------------------------------------------------ */
+function renderDocumentSource(source, index) {
+    const fileName = escapeHtml(source.file_name || "Unknown file");
+    const docType = escapeHtml(sourceTypeLabel(sourceCategory(source)));
+    const evidence = source.evidence_percent != null ? Number(source.evidence_percent) : null;
+    const evidenceLabel = (evidence !== null && !isNaN(evidence))
+        ? `${evidence}% retrieved evidence`
+        : "";
+    const pagesLabel = formatPagesLabel(source);
+    const chunkCount = source.chunk_count != null ? Number(source.chunk_count) : null;
+    const chunkLabel = chunkCount !== null && !isNaN(chunkCount)
+        ? `${chunkCount} chunk${chunkCount === 1 ? "" : "s"}`
+        : "";
+
+    const chunks = Array.isArray(source.chunks) ? source.chunks : [];
+    const pageRows = buildSourcePageRows(chunks);
+
+    let detailHtml = "";
+    if (pageRows.length) {
+        const rowsHtml = pageRows.map(function (row) {
+            const previews = row.previews
+                .map(p => `<p class="source-preview">${escapeHtml(p)}</p>`)
+                .join("");
+            return `
+                <div class="source-page-row">
+                    <span class="source-tag tag-page">${escapeHtml(row.label)}</span>
+                    ${previews}
+                </div>
+            `;
+        }).join("");
+        detailHtml = `
+            <details class="source-detail">
+                <summary>View pages</summary>
+                <div class="source-detail-body">
+                    ${rowsHtml}
+                </div>
+            </details>
+        `;
+    }
+
+    return `
+        <div class="source-card" style="animation-delay:${index * 60}ms">
+            <div class="source-top">
+                <span class="source-name" title="${fileName}">${fileName}</span>
+                ${evidenceLabel ? `<span class="source-score">${evidenceLabel}</span>` : ""}
+            </div>
+            <div class="source-tags">
+                <span class="source-tag tag-type">${docType}</span>
+                <span class="source-tag tag-page">${escapeHtml(pagesLabel)}</span>
+                ${chunkLabel ? `<span class="source-tag tag-chunk">${chunkLabel}</span>` : ""}
+            </div>
+            ${detailHtml}
+        </div>
+    `;
+}
+
+/* ------------------------------------------------------------------
+ * Legacy per-chunk source card (fallback for older payloads).
+ * ------------------------------------------------------------------ */
+function renderChunkSource(source, index) {
+    const fileName = escapeHtml(source.file_name || "Unknown file");
+    const docType = escapeHtml(sourceTypeLabel(sourceCategory(source)));
+    const page = source.page != null && source.page !== "" ? escapeHtml(String(source.page)) : "";
+    const chunkIndex = source.chunk_index != null ? escapeHtml(String(source.chunk_index)) : "";
+    const similarity = source.similarity != null ? Number(source.similarity) : null;
+    const language = escapeHtml(source.language || "");
+    const preview = escapeHtml(source.preview || "");
+
+    const scoreDisplay = (similarity !== null && !isNaN(similarity))
+        ? `<span class="source-score">${(similarity * 100).toFixed(0)}%</span>`
+        : "";
+
+    return `
+        <div class="source-card" style="animation-delay:${index * 60}ms">
+            <div class="source-top">
+                <span class="source-name" title="${fileName}">${fileName}</span>
+                ${scoreDisplay}
+            </div>
+            <div class="source-tags">
+                <span class="source-tag tag-type">${docType}</span>
+                ${page ? `<span class="source-tag tag-page">Page ${page}</span>` : ""}
+                ${chunkIndex ? `<span class="source-tag tag-chunk">Chunk ${chunkIndex}</span>` : ""}
+                ${language ? `<span class="source-tag tag-lang">${language}</span>` : ""}
+            </div>
+            ${preview ? `<p class="source-preview">${preview}</p>` : ""}
+        </div>
+    `;
+}
+
+/* ------------------------------------------------------------------
+ * Helpers for document-level source rendering.
+ * ------------------------------------------------------------------ */
+function formatPagesLabel(source) {
+    const pages = Array.isArray(source.pages)
+        ? source.pages.map(function (p) { return Number(p); })
+            .filter(function (n) { return !isNaN(n); })
+            .sort(function (a, b) { return a - b; })
+        : [];
+    if (!pages.length) {
+        return "Page unavailable";
+    }
+    return `Page${pages.length > 1 ? "s" : ""}: ${formatPageRange(pages)}`;
+}
+
+function formatPageRange(pages) {
+    const ranges = [];
+    let start = pages[0];
+    let prev = pages[0];
+    for (let i = 1; i < pages.length; i += 1) {
+        if (pages[i] === prev + 1) {
+            prev = pages[i];
+        } else {
+            ranges.push(start === prev ? String(start) : `${start}\u2013${prev}`);
+            start = pages[i];
+            prev = pages[i];
+        }
+    }
+    ranges.push(start === prev ? String(start) : `${start}\u2013${prev}`);
+    return ranges.join(", ");
+}
+
+function buildSourcePageRows(chunks) {
+    const byPage = [];
+    const map = {};
+    chunks.forEach(function (chunk) {
+        const ps = chunk.page_start != null ? Number(chunk.page_start) : null;
+        const pe = chunk.page_end != null ? Number(chunk.page_end) : ps;
+        const label = ps != null
+            ? (ps === pe ? `Page ${ps}` : `Pages ${ps}\u2013${pe}`)
+            : "Page unavailable";
+        if (Object.prototype.hasOwnProperty.call(map, label)) {
+            if (chunk.preview) map[label].previews.push(chunk.preview);
+            return;
+        }
+        map[label] = { label: label, previews: chunk.preview ? [chunk.preview] : [] };
+        byPage.push(map[label]);
+    });
+    return byPage;
 }
 
 // Wire up the file-type filter tabs in the Sources panel.
