@@ -16,6 +16,21 @@ const state = {
 const uploadFeed = document.getElementById("uploadFeed");
 const chatLog = document.getElementById("chatLog");
 
+// Read the user's first name from a meta tag injected by the template.
+const userFirstName = document.querySelector('meta[name="user-first-name"]')?.content || "";
+
+const welcomeGreetings = [
+    `Welcome back, ${userFirstName}`,
+    `Good to see you, ${userFirstName}`,
+    "Let’s learn something new",
+    `Ready when you are, ${userFirstName}`,
+    "What’s on your mind?",
+    "Let’s explore something new",
+    "What shall we discover today?",
+    `Ready to dive in, ${userFirstName}?`,
+    "Let’s make today insightful"
+];
+
 applyAvatarColors();
 const sourcesBody = document.getElementById("sourcesBody");
 const refreshBtn = document.getElementById("refreshBtn");
@@ -459,6 +474,9 @@ function appendBotMessage(text) {
     chatLog.appendChild(bubble);
     chatLog.scrollTop = chatLog.scrollHeight;
 }
+
+// Append a large heading-style bot message (used for welcome greetings)
+
 function renderMarkdown(text) {
     const raw = text == null ? "" : String(text);
     if (!raw) return "";
@@ -615,6 +633,76 @@ window.UniRAGChat = {
         }
     }
 };
+
+// Welcome / onboarding helper: show a ChatGPT-style greeting when the
+// conversation is empty (initial/new chat). Keep this isolated so it
+// doesn't interfere with normal chat flows.
+function removeWelcome() {
+    const welcome = document.getElementById("chatWelcome");
+    if (!welcome) return;
+    // Fully remove the element (not just empty it). It has `flex: 1`, so
+    // leaving it in the DOM would push the first messages to the bottom of
+    // the chat area instead of letting them start from the top.
+    welcome.remove();
+}
+
+function displayWelcomeGreeting() {
+    const welcome = document.getElementById("chatWelcome");
+    if (!welcome) return;
+
+    // If there are any real messages already present, don't show welcome.
+    // We treat only the presence of non-welcome message nodes as an active
+    // conversation.
+    const hasMessages = Array.from(chatLog.children).some(child => {
+        return child.id !== "chatWelcome" && child.classList && child.classList.contains("message");
+    });
+    if (hasMessages) {
+        removeWelcome();
+        return;
+    }
+
+    // Pick a random greeting and render it inside the placeholder so it
+    // appears visually at the top (under the panel title) instead of as
+    // a chat bubble. Use only a heading (no paragraph) as requested.
+    const greeting = welcomeGreetings[Math.floor(Math.random() * welcomeGreetings.length)];
+
+    welcome.setAttribute("aria-hidden", "false");
+    welcome.innerHTML = `
+        <div class="welcome-inner">
+            <h2 class="welcome-heading">${escapeHtml(greeting)}</h2>
+        </div>
+    `;
+
+    // Ensure the chatLog is scrolled to top so the heading is visible.
+    chatLog.scrollTop = 0;
+}
+
+// Intercept the New Chat button to perform a client-side reset without
+// reloading the page. This preserves other UI state while showing welcome
+// text immediately.
+const newChatLink = document.querySelector(".newchat");
+if (newChatLink) {
+    newChatLink.addEventListener("click", function (e) {
+        e.preventDefault();
+        state.currentChatId = null;
+        chatLog.innerHTML = `<div id="chatWelcome" class="chat-welcome" aria-hidden="true"></div>`;
+        renderSources([]);
+        displayWelcomeGreeting();
+    });
+}
+
+// Remove the welcome placeholder when the user sends a message.
+const originalAppendUserMessage = appendUserMessage;
+appendUserMessage = function (message) {
+    removeWelcome();
+    originalAppendUserMessage(message);
+};
+
+// Initialize welcome on page load if there's no conversation content.
+document.addEventListener("DOMContentLoaded", function () {
+    // Use a short timeout so the DOM & any server-rendered messages settle.
+    setTimeout(() => displayWelcomeGreeting(), 120);
+});
 
 /* ------------------------------------------------------------------
  * Sources panel rendering
