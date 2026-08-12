@@ -452,6 +452,7 @@ def change_password(request):
         )
 
     user.set_password(new_password)
+    user.save(update_fields=["password"])
     update_session_auth_hash(request, user)
 
     _log_activity(request, "search", "Profile", "Changed password")

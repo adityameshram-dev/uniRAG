@@ -81,7 +81,7 @@ DATABASES = {
         'ENGINE': 'django.db.backends.mysql',
         'NAME': 'uniRAG_DB',
         'USER': 'root',
-        'PASSWORD': 'dnyanesh@2007',
+        'PASSWORD': 'Nobin#19sql',
         'HOST': 'localhost',
         'PORT': '3306',
     }
