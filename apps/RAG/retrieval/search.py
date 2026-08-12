@@ -35,6 +35,7 @@ class SimilaritySearcher:
         self,
         query_embedding: np.ndarray,
         top_k: int = 5,
+        chat_id: int | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
         """
         Run a FAISS similarity search.
@@ -77,6 +78,28 @@ class SimilaritySearcher:
         query_dim = query_embedding.shape[1]
         self.loader.validate_query_dimension(query_dim)
 
+        if chat_id is not None:
+            metadata = self.loader.get_metadata()
+            allowed_ids = [
+                int(vector_id)
+                for vector_id, record in metadata.items()
+                if isinstance(record, dict) and str(record.get("chat_id")) == str(chat_id)
+            ]
+            if not allowed_ids:
+                raise EmptyIndexError(
+                    f"No vectors for chat_id={chat_id}; nothing to search."
+                )
+
+            import faiss
+
+            vectors = np.vstack([index.reconstruct(vector_id) for vector_id in allowed_ids]).astype(np.float32)
+            filtered_index = faiss.IndexFlatL2(vectors.shape[1])
+            filtered_index.add(vectors)
+            index = filtered_index
+            original_ids = allowed_ids
+        else:
+            original_ids = list(range(index.ntotal))
+
         ntotal = index.ntotal
         if ntotal == 0:
             raise EmptyIndexError(
@@ -90,11 +113,19 @@ class SimilaritySearcher:
         distances, indices = index.search(query_embedding, k)
         elapsed = time.perf_counter() - start
 
+        if chat_id is not None:
+            remapped = np.asarray(indices[0], dtype=int)
+            if remapped.size:
+                remapped = np.vectorize(lambda idx: original_ids[idx])(remapped)
+                indices = np.array([remapped], dtype=object)
+                distances = np.asarray(distances, dtype=np.float32)
+
         logger.info(
-            "FAISS search: top_k=%s k=%s returned=%s took=%.4fs",
+            "FAISS search: top_k=%s k=%s returned=%s chat_id=%s took=%.4fs",
             top_k,
             k,
             len(indices[0]),
+            chat_id,
             elapsed,
         )
 

@@ -21,6 +21,7 @@ PASSTHROUGH_FIELDS = (
     "chunk_index",
     "chunk_text",
     "user_id",
+    "chat_id",
 )
 
 

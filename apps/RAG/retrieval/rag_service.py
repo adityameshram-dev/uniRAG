@@ -51,6 +51,7 @@ class RAGConfig:
     ollama_base_url: str = "http://localhost:11434"
     ollama_timeout: int = 60
     user_id: int | None = None
+    chat_id: int | None = None
     filters: dict[str, Any] = field(default_factory=dict)
     include_timings: bool = True
 
@@ -115,7 +116,11 @@ class RAGService:
 
         # 2. Search the FAISS index.
         t0 = time.perf_counter()
-        distances, indices = self.searcher.search(query_embedding, config.top_k)
+        distances, indices = self.searcher.search(
+            query_embedding,
+            config.top_k,
+            chat_id=config.chat_id,
+        )
         timings["search"] = round(time.perf_counter() - t0, 4)
 
         # 3. Retrieve metadata for the matched vector ids.
@@ -134,6 +139,8 @@ class RAGService:
         merged_filters: dict[str, Any] = dict(config.filters)
         if config.user_id is not None:
             merged_filters["user_id"] = config.user_id
+        if config.chat_id is not None:
+            merged_filters["chat_id"] = config.chat_id
         records = apply_filters(records, merged_filters or None)
 
         # 5. Optional re-ranking (pass-through by default).

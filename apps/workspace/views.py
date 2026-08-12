@@ -126,12 +126,26 @@ def home(request):
 @login_required
 @require_POST
 def upload(request):
+    chat_id = request.POST.get("chat_id")
+    if chat_id:
+        try:
+            current_chat = Chat.objects.get(id=chat_id, user=request.user)
+        except Chat.DoesNotExist:
+            return JsonResponse({"success": False, "error": "Chat not found."}, status=404)
+    else:
+        current_chat = Chat.objects.create(
+            user=request.user,
+            title="New Chat",
+        )
+
     try:
         payload = UploadService.process_upload(
             request,
             request.FILES.get("file"),
             request.POST.get("type"),
+            chat_id=current_chat.id,
         )
+        payload["chat_id"] = current_chat.id
         if payload.get("success"):
             _log_activity(
                 request,
@@ -248,18 +262,18 @@ def chat(request):
         try:
             current_chat = Chat.objects.get(
                 id=chat_id,
-                user=request.user
-        )
+                user=request.user,
+            )
         except Chat.DoesNotExist:
-            current_chat = None
+            return JsonResponse(
+                {"success": False, "error": "Chat not found."},
+                status=404,
+            )
     else:
-        current_chat = None
-
-    if current_chat is None:
         current_chat = Chat.objects.create(
             user=request.user,
-            title=question[:255]
-    )
+            title=question[:255],
+        )
         
     try:
         top_k_raw = request.POST.get("top_k", "").strip()
@@ -273,6 +287,7 @@ def chat(request):
     config = RAGConfig(
         top_k=max(1, min(top_k, 20)),
         user_id=request.user.id if request.user.is_authenticated else None,
+        chat_id=current_chat.id if current_chat is not None else None,
     )
 
     try:
