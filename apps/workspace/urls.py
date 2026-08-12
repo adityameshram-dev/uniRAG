@@ -19,6 +19,8 @@ from .views import (
     get_history,
     get_chat_conversation,
     clear_history,
+    rename_chat,
+    delete_chat,
     get_privacy,
     save_privacy,
     download_data,
@@ -48,6 +50,8 @@ urlpatterns = [
     path("api/history/get/", get_history, name="get_history"),
     path("api/history/chat/<int:chat_id>/", get_chat_conversation, name="get_chat_conversation"),
     path("api/history/clear/", clear_history, name="clear_history"),
+    path("api/history/chat/<int:chat_id>/rename/", rename_chat, name="rename_chat"),
+    path("api/history/chat/<int:chat_id>/delete/", delete_chat, name="delete_chat"),
     # Privacy APIs
     path("api/privacy/get/", get_privacy, name="get_privacy"),
     path("api/privacy/save/", save_privacy, name="save_privacy"),

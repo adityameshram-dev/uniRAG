@@ -741,10 +741,11 @@ font-family:'Times New Roman', Times, serif}
     color: #e6eef8;
 }
 
-/* Position the welcome placeholder at the top of the chat area */
+/* Position the welcome placeholder at the top of the chat area,
+   with a little extra breathing room under the panel title. */
 .chat-welcome {
     width: 100%;
-    padding: 20px 18px;
+    padding: 56px 18px 20px;
     box-sizing: border-box;
     display: block;
     text-align: center;

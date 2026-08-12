@@ -635,8 +635,10 @@ window.UniRAGChat = {
 function removeWelcome() {
     const welcome = document.getElementById("chatWelcome");
     if (!welcome) return;
-    welcome.innerHTML = "";
-    welcome.setAttribute("aria-hidden", "true");
+    // Fully remove the element (not just empty it). It has `flex: 1`, so
+    // leaving it in the DOM would push the first messages to the bottom of
+    // the chat area instead of letting them start from the top.
+    welcome.remove();
 }
 
 function displayWelcomeGreeting() {

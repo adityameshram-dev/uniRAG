@@ -70,11 +70,18 @@
             const clearBtn = container.querySelector("#clearHistoryBtn");
             const clearModal = container.querySelector("#clearHistoryModal");
             const confirmClearBtn = container.querySelector("#confirmClearHistoryBtn");
+            const renameModal = container.querySelector("#renameChatModal");
+            const renameInput = container.querySelector("#renameChatInput");
+            const confirmRenameBtn = container.querySelector("#confirmRenameChatBtn");
+            const deleteModal = container.querySelector("#deleteChatModal");
+            const confirmDeleteBtn = container.querySelector("#confirmDeleteChatBtn");
             const csrf = document.querySelector('meta[name="csrf-token"]')?.content || "";
 
             let items = [];
             let activeType = "all";
             let activeRange = "all";
+            let pendingRenameChatId = null;
+            let pendingDeleteChatId = null;
 
             const self = this;
 
@@ -114,35 +121,49 @@
                 const iconMap = { search: "🔍", chat: "💬", upload: "📄", extraction: "⚙️" };
                 filtered.forEach(function (item) {
                     const isChat = item.type === "chat";
-                    const itemClass = isChat ? "history-item history-item-chat" : "history-item";
-                    const chatData = item.chat_id ? ` data-chat-id="${escapeHtml(item.chat_id)}"` : "";
+                    const chatId = item.chat_id != null ? String(item.chat_id) : "";
 
-                    html += `
-                        <div class="${itemClass}"${chatData}>
-                            <div class="history-item-icon ${item.type}">
-                                ${iconMap[item.type] || "📌"}
+                    if (isChat) {
+                        html += `
+                            <div class="history-item history-item-chat" data-chat-id="${escapeHtml(chatId)}">
+                                <div class="history-item-icon chat">
+                                    ${iconMap[item.type] || "💬"}
+                                </div>
+                                <div class="history-item-content">
+                                    <div class="history-item-title">${escapeHtml(item.title)}</div>
+                                    <div class="history-item-meta">${escapeHtml(item.meta)}</div>
+                                </div>
+                                <div class="history-item-actions">
+                                    <div class="history-item-actions-row">
+                                        <button type="button" class="history-item-action history-item-action-edit"
+                                            data-edit-chat="${escapeHtml(chatId)}" title="Rename chat" aria-label="Rename chat">
+                                            ✏️
+                                        </button>
+                                        <button type="button" class="history-item-action history-item-action-delete"
+                                            data-delete-chat="${escapeHtml(chatId)}" title="Delete chat" aria-label="Delete chat">
+                                            🗑️
+                                        </button>
+                                    </div>
+                                    <div class="history-item-time">${escapeHtml(item.time)}</div>
+                                </div>
                             </div>
-                            <div class="history-item-content">
-                                <div class="history-item-title">${escapeHtml(item.title)}</div>
-                                <div class="history-item-meta">${escapeHtml(item.meta)}</div>
+                        `;
+                    } else {
+                        html += `
+                            <div class="history-item">
+                                <div class="history-item-icon ${item.type}">
+                                    ${iconMap[item.type] || "📌"}
+                                </div>
+                                <div class="history-item-content">
+                                    <div class="history-item-title">${escapeHtml(item.title)}</div>
+                                    <div class="history-item-meta">${escapeHtml(item.meta)}</div>
+                                </div>
+                                <div class="history-item-time">${escapeHtml(item.time)}</div>
                             </div>
-                            <div class="history-item-time">${escapeHtml(item.time)}</div>
-                        </div>
-                    `;
+                        `;
+                    }
                 });
                 historyList.innerHTML = html;
-
-                // Attach click listeners to chat history items.
-                historyList.querySelectorAll('.history-item-chat').forEach(function (item) {
-                    item.addEventListener('click', function () {
-                        const chatId = item.dataset.chatId;
-                        if (!chatId) return;
-                        if (window.UniRAGChat && typeof window.UniRAGChat.loadChatConversation === 'function') {
-                            window.UniRAGChat.loadChatConversation(chatId);
-                            ProfilePopup.close();
-                        }
-                    });
-                });
             };
 
             // Type chips
@@ -206,6 +227,144 @@
                         .catch(function (err) {
                             console.error("Clear history error:", err);
                         });
+                });
+            }
+
+            // ---- Per-chat actions (event delegation: survives re-renders) ----
+            if (historyList) {
+                historyList.addEventListener("click", function (event) {
+                    const editBtn = event.target.closest("[data-edit-chat]");
+                    if (editBtn) {
+                        event.stopPropagation();
+                        openRenameModal(editBtn.getAttribute("data-edit-chat"));
+                        return;
+                    }
+
+                    const delBtn = event.target.closest("[data-delete-chat]");
+                    if (delBtn) {
+                        event.stopPropagation();
+                        openDeleteModal(delBtn.getAttribute("data-delete-chat"));
+                        return;
+                    }
+
+                    const chatItem = event.target.closest(".history-item-chat");
+                    if (chatItem) {
+                        const chatId = chatItem.getAttribute("data-chat-id");
+                        if (!chatId) return;
+                        if (window.UniRAGChat && typeof window.UniRAGChat.loadChatConversation === 'function') {
+                            window.UniRAGChat.loadChatConversation(chatId);
+                            ProfilePopup.close();
+                        }
+                    }
+                });
+            }
+
+            // ---- Rename single chat ----
+            function openRenameModal(chatId) {
+                if (!renameModal) return;
+                pendingRenameChatId = chatId;
+                const chat = items.find(function (i) {
+                    return String(i.chat_id) === String(chatId);
+                });
+                renameInput.value = (chat && chat.title) || "";
+                renameModal.classList.add("open");
+                setTimeout(function () { renameInput.focus(); renameInput.select(); }, 60);
+            }
+
+            function closeRenameModal() {
+                if (!renameModal) return;
+                renameModal.classList.remove("open");
+                pendingRenameChatId = null;
+            }
+
+            if (confirmRenameBtn) {
+                confirmRenameBtn.addEventListener("click", function () {
+                    const newTitle = renameInput.value.trim();
+                    if (!newTitle || !pendingRenameChatId) return;
+
+                    fetch(`/workspace/api/history/chat/${encodeURIComponent(pendingRenameChatId)}/rename/`, {
+                        method: "POST",
+                        headers: { "X-CSRFToken": csrf },
+                        body: new URLSearchParams({ title: newTitle })
+                    })
+                        .then(function (res) { return res.json(); })
+                        .then(function (data) {
+                            if (data.success) {
+                                const chat = items.find(function (i) {
+                                    return String(i.chat_id) === String(data.chat_id);
+                                });
+                                if (chat) {
+                                    chat.title = data.title || newTitle;
+                                }
+                                self.render();
+                            }
+                        })
+                        .catch(function (err) {
+                            console.error("Rename chat error:", err);
+                        })
+                        .finally(function () {
+                            closeRenameModal();
+                        });
+                });
+            }
+
+            if (renameModal) {
+                renameModal.querySelectorAll("[data-close-rename-chat-modal]").forEach(function (el) {
+                    el.addEventListener("click", closeRenameModal);
+                });
+                renameInput.addEventListener("keydown", function (event) {
+                    event.stopPropagation();
+                    if (event.key === "Enter") {
+                        event.preventDefault();
+                        if (confirmRenameBtn) confirmRenameBtn.click();
+                    } else if (event.key === "Escape") {
+                        closeRenameModal();
+                    }
+                });
+            }
+
+            // ---- Delete single chat ----
+            function openDeleteModal(chatId) {
+                if (!deleteModal) return;
+                pendingDeleteChatId = chatId;
+                deleteModal.classList.add("open");
+            }
+
+            function closeDeleteModal() {
+                if (!deleteModal) return;
+                deleteModal.classList.remove("open");
+                pendingDeleteChatId = null;
+            }
+
+            if (confirmDeleteBtn) {
+                confirmDeleteBtn.addEventListener("click", function () {
+                    if (!pendingDeleteChatId) return;
+
+                    fetch(`/workspace/api/history/chat/${encodeURIComponent(pendingDeleteChatId)}/delete/`, {
+                        method: "POST",
+                        headers: { "X-CSRFToken": csrf }
+                    })
+                        .then(function (res) { return res.json(); })
+                        .then(function (data) {
+                            if (data.success) {
+                                items = items.filter(function (i) {
+                                    return String(i.chat_id) !== String(data.chat_id);
+                                });
+                                self.render();
+                            }
+                        })
+                        .catch(function (err) {
+                            console.error("Delete chat error:", err);
+                        })
+                        .finally(function () {
+                            closeDeleteModal();
+                        });
+                });
+            }
+
+            if (deleteModal) {
+                deleteModal.querySelectorAll("[data-close-delete-chat-modal]").forEach(function (el) {
+                    el.addEventListener("click", closeDeleteModal);
                 });
             }
 

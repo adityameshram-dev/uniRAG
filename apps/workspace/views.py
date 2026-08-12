@@ -719,6 +719,39 @@ def clear_history(request):
         }
     )
 
+@login_required
+@require_POST
+def rename_chat(request, chat_id):
+    """Rename a single chat conversation owned by the current user."""
+    try:
+        chat_obj = Chat.objects.get(id=chat_id, user=request.user)
+    except Chat.DoesNotExist:
+        return JsonResponse({"success": False, "error": "Chat not found."}, status=404)
+
+    title = (request.POST.get("title") or "").strip()
+    if not title:
+        return JsonResponse({"success": False, "error": "Chat name is required."}, status=400)
+    if len(title) > 255:
+        return JsonResponse({"success": False, "error": "Chat name is too long."}, status=400)
+
+    chat_obj.title = title
+    chat_obj.save(update_fields=["title"])
+
+    return JsonResponse({"success": True, "chat_id": chat_obj.id, "title": chat_obj.title})
+
+@login_required
+@require_POST
+def delete_chat(request, chat_id):
+    """Delete a single chat conversation owned by the current user."""
+    try:
+        chat_obj = Chat.objects.get(id=chat_id, user=request.user)
+    except Chat.DoesNotExist:
+        return JsonResponse({"success": False, "error": "Chat not found."}, status=404)
+
+    chat_obj.delete()
+
+    return JsonResponse({"success": True, "chat_id": chat_id})
+
 
 # ------------------------------------------------------------------
 # Data Privacy
