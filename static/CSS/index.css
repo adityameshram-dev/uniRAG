@@ -16,6 +16,18 @@
     --shadow: 0 10px 30px rgba(17, 24, 39, 0.06);
 }
 
+:root.dark-theme {
+    --violet: #7c6fe0;
+    --violet-dark: #8f7cf0;
+    --violet-soft: #26233d;
+    --bg: #17181c;
+    --card: rgba(32, 33, 38, 0.96);
+    --line: #2b2d35;
+    --line-strong: #353844;
+    --text: #ececf1;
+    --text-dim: #9a9ba5;
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
 * {
     box-sizing: border-box;
 }

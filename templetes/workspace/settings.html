@@ -1,186 +1,291 @@
-<div class="settings-modal-content" id="settingsContent">
-    <div class="settings-header">
-        <div class="settings-header-text">
-            <h2 id="settingsTitle">Settings</h2>
-            <p>Manage your account and appearance preferences.</p>
-        </div>
+<!-- ============================================================
+     SETTINGS MODAL (fragment loaded into #profileContent by the
+     shared ProfilePopup). Uses the SAME plain .settings-modal-content
+     fragment architecture as myprofile.html / history.html so the
+     shared popup controller (index.js) can render it correctly and
+     call UniRAGPopupPages.settings.init(content).
+============================================================= -->
 
-        <button type="button"
-                class="back-settings-btn"
-                data-popup-back
-                aria-label="Back to dashboard">
-            <span aria-hidden="true">←</span>
-        </button>
+<div class="settings-modal-content" id="settingsContent">
+
+   
+
+    <div class="settings-header">
+        <div class="settings-header-left">
+            <button type="button" class="back-settings-btn" data-popup-back aria-label="Back to dashboard">
+                <span aria-hidden="true">←</span>
+            </button>
+
+            <div class="settings-header-text">
+                <h2 id="settingsTitle" data-i18n="settings.title">Settings</h2>
+                <p data-i18n="settings.subtitle">Manage your account, appearance and data preferences.</p>
+            </div>
+        </div>
     </div>
 
     <div class="settings-body">
 
-        <div class="settings-saved-banner" id="settingsSaveBanner" hidden>
-            Settings saved successfully.
-        </div>
+        <!-- APPEARANCE -->
+        <section class="settings-section" aria-labelledby="appearanceTitle">
+            <h3 id="appearanceTitle"><span class="section-icon" aria-hidden="true">🎨</span> <span data-i18n="settings.appearance">Appearance</span></h3>
 
-        <section class="settings-section" aria-labelledby="accountTitle">
+            <div class="setting-column" role="radiogroup" aria-label="Theme">
+    <span class="setting-title" data-i18n="settings.theme">Theme</span>
 
-            <h3 id="accountTitle">Account</h3>
+    <div class="radio-group">
+        <label class="radio-card" for="themeLight">
+            <input type="radio" name="theme" value="light" id="themeLight">
+            <span>☀ <span data-i18n="settings.themeLight">Light</span></span>
+        </label>
 
-            <div class="setting-row">
-                <div>
-                    <h4>Username</h4>
-                    <p>Change your display username.</p>
+        <label class="radio-card" for="themeDark">
+            <input type="radio" name="theme" value="dark" id="themeDark">
+            <span>🌙 <span data-i18n="settings.themeDark">Dark</span></span>
+        </label>
+
+        <label class="radio-card" for="themeSystem">
+            <input type="radio" name="theme" value="system" id="themeSystem">
+            <span>💻 <span data-i18n="settings.themeSystem">System</span></span>
+        </label>
+    </div>
+</div>
+
+            <div class="setting-column">
+                <span class="setting-title" data-i18n="settings.accent">Accent Color</span>
+                <div class="accent-group" role="radiogroup" aria-label="Accent Color">
+                    <button type="button" class="accent blue" data-accent="blue" title="Blue" aria-label="Blue"></button>
+                    <button type="button" class="accent purple" data-accent="purple" title="Purple" aria-label="Purple"></button>
+                    <button type="button" class="accent green" data-accent="green" title="Green" aria-label="Green"></button>
+                    <button type="button" class="accent orange" data-accent="orange" title="Orange" aria-label="Orange"></button>
                 </div>
-
-                <button type="button"
-                        class="setting-btn"
-                        data-action="edit-profile">
-                    Edit
-                </button>
             </div>
-
-            <div class="setting-row">
-                <div>
-                    <h4>Email</h4>
-                    <p>Update your email address.</p>
-                </div>
-
-                <button type="button"
-                        class="setting-btn"
-                        data-action="edit-profile">
-                    Edit
-                </button>
-            </div>
-
-            <div class="setting-row">
-                <div>
-                    <h4>Password</h4>
-                    <p>Update your account password.</p>
-                </div>
-
-                <button type="button"
-                        class="setting-btn"
-                        data-action="edit-profile">
-                    Change
-                </button>
-            </div>
-
-            <div class="setting-row">
-                <div>
-                    <h4 class="danger-text">Delete Account</h4>
-                    <p>Permanently delete your account.</p>
-                </div>
-
-                <button type="button"
-                        class="setting-btn danger-btn"
-                        data-action="delete-account">
-                    Delete
-                </button>
-            </div>
-
         </section>
 
-        <section class="settings-section" aria-labelledby="appearanceTitle">
-
-            <h3 id="appearanceTitle">Appearance</h3>
-
-            <div class="setting-column"
-                 role="radiogroup"
-                 aria-label="Theme">
-
-                <span class="setting-title">Theme</span>
-
-                <div class="radio-group">
-
-                    <label class="radio-card">
-                        <input type="radio"
-                               name="theme"
-                               value="light"
-                               id="themeLight">
-                        <span>☀ Light</span>
-                    </label>
-
-                    <label class="radio-card">
-                        <input type="radio"
-                               name="theme"
-                               value="dark"
-                               id="themeDark">
-                        <span>🌙 Dark</span>
-                    </label>
-
-                    <label class="radio-card">
-                        <input type="radio"
-                               name="theme"
-                               value="system"
-                               id="themeSystem">
-                        <span>💻 System</span>
-                    </label>
-
-                </div>
-            </div>
+        <!-- LANGUAGE -->
+        <section class="settings-section" aria-labelledby="languageTitle">
+            <h3 id="languageTitle"><span class="section-icon" aria-hidden="true">🌐</span> <span data-i18n="settings.language">Language</span></h3>
 
             <div class="setting-column">
-
-                <label class="setting-title" for="fontSize">
-                    Font Size
-                </label>
-
-                <select id="fontSize" class="settings-select">
-                    <option value="small">Small</option>
-                    <option value="medium" selected>Medium</option>
-                    <option value="large">Large</option>
+                <label class="setting-title" for="languageSelect" data-i18n="settings.displayLanguage">Display Language</label>
+                <select id="languageSelect" class="settings-select">
+                    <option value="en" selected data-i18n="settings.langEnglish">English</option>
+                    <option value="hi" data-i18n="settings.langHindi">Hindi</option>
                 </select>
             </div>
+        </section>
 
-            <div class="setting-column">
+        <!-- SECURITY -->
+        <section class="settings-section" aria-labelledby="securityTitle">
+            <h3 id="securityTitle"><span class="section-icon" aria-hidden="true">🛡</span> <span data-i18n="settings.security">Security</span></h3>
 
-                <span class="setting-title">Accent Color</span>
-
-                <div class="accent-group"
-                     role="radiogroup"
-                     aria-label="Accent Color">
-
-                    <button type="button"
-                            class="accent blue"
-                            data-accent="blue"
-                            title="Blue"
-                            aria-label="Blue"></button>
-
-                    <button type="button"
-                            class="accent green"
-                            data-accent="green"
-                            title="Green"
-                            aria-label="Green"></button>
-
-                    <button type="button"
-                            class="accent purple"
-                            data-accent="purple"
-                            title="Purple"
-                            aria-label="Purple"></button>
-
-                    <button type="button"
-                            class="accent red"
-                            data-accent="red"
-                            title="Red"
-                            aria-label="Red"></button>
-
+            <div class="setting-row">
+                <div>
+                    <h4 data-i18n="settings.password">Password</h4>
+                    <p data-i18n="settings.passwordDesc">Change your account password.</p>
                 </div>
+                <button type="button" class="setting-btn" id="changePasswordBtn" data-i18n="settings.changePassword">
+                    Change Password
+                </button>
             </div>
+        </section>
 
+<!-- ACCOUNT -->
+        <section class="settings-section" aria-labelledby="accountDangerTitle">
+            <h3 id="accountDangerTitle"><span class="section-icon" aria-hidden="true">👤</span> <span data-i18n="settings.account">Account</span></h3>
+
+            <div class="setting-row">
+                <div>
+                    <h4 class="danger-text" data-i18n="settings.deleteAccount">Delete Account</h4>
+                    <p data-i18n="settings.deleteAccountDesc">Permanently delete your account and all associated data. This cannot be undone.</p>
+                </div>
+                <button type="button" class="setting-btn danger-btn" id="deleteAccountBtn" data-i18n="settings.deleteAccountBtn">
+                    Delete Account
+                </button>
+            </div>
+        </section>
+
+        <!-- LOGOUT -->
+        <section class="settings-section" aria-labelledby="logoutTitle">
+            <h3 id="logoutTitle"><span class="section-icon" aria-hidden="true">🚪</span> <span data-i18n="settings.logout">Logout</span></h3>
+
+            <button type="button" class="logout-full-btn" id="logoutSettingsBtn" data-i18n="settings.logoutFull">
+                Log Out of UniRAG
+            </button>
         </section>
 
     </div>
 
     <div class="settings-footer">
+        <button type="button" class="secondary-btn" id="cancelSettings" data-i18n="settings.cancel">Cancel</button>
+        <button type="button" class="primary-btn" id="saveSettings" data-i18n="settings.save">Save Changes</button>
+    </div>
 
-        <button type="button"
-                class="secondary-btn"
-                id="cancelSettings">
-            Cancel
-        </button>
 
-        <button type="button"
-                class="primary-btn"
-                id="saveSettings">
-            Save Changes
-        </button>
+    <!-- ============================================================
+         PASSWORD CHANGE DIALOG
+         Fixed layer moved to document.body by settings.js; same design
+         tokens as the original .settings-overlay/.settings-modal styles.
+    ============================================================= -->
+    <div class="nested-dialog-layer"
+         id="passwordDialogOverlay"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="passwordDialogTitle"
+         aria-hidden="true"
+         data-open="false">
+
+        <div class="settings-modal small-modal" id="passwordDialogModal">
+
+            <div class="settings-header">
+                <div class="settings-header-text">
+                    <h2 id="passwordDialogTitle" data-i18n="settings.passwordTitle">Change Password</h2>
+                    <p data-i18n="settings.passwordSubtitle">Choose a strong password you don't use elsewhere.</p>
+                </div>
+                <button type="button" class="close-settings-btn" id="closePasswordDialogBtn" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+
+            <form class="settings-body" id="passwordForm" novalidate>
+
+                <div class="password-field">
+                    <label class="setting-title" for="currentPassword" data-i18n="settings.currentPassword">Current Password</label>
+                    <div class="password-input-wrap">
+                        <input type="password" id="currentPassword" name="currentPassword" autocomplete="current-password" required>
+                        <button type="button" class="toggle-visibility-btn" data-target="currentPassword" aria-label="Show current password">👁</button>
+                    </div>
+                    <p class="field-error" id="currentPasswordError" hidden></p>
+                </div>
+
+                <div class="password-field">
+                    <label class="setting-title" for="newPassword" data-i18n="settings.newPassword">New Password</label>
+                    <div class="password-input-wrap">
+                        <input type="password" id="newPassword" name="newPassword" autocomplete="new-password" required minlength="8">
+                        <button type="button" class="toggle-visibility-btn" data-target="newPassword" aria-label="Show new password">👁</button>
+                    </div>
+                    <div class="strength-meter" id="strengthMeter" aria-hidden="true">
+                        <span class="strength-bar" data-level="1"></span>
+                        <span class="strength-bar" data-level="2"></span>
+                        <span class="strength-bar" data-level="3"></span>
+                        <span class="strength-bar" data-level="4"></span>
+                    </div>
+                    <p class="strength-label" id="strengthLabel" data-i18n="settings.strengthEmpty">Enter a new password</p>
+                </div>
+
+                <div class="password-field">
+                    <label class="setting-title" for="confirmPassword" data-i18n="settings.confirmPassword">Confirm New Password</label>
+                    <div class="password-input-wrap">
+                        <input type="password" id="confirmPassword" name="confirmPassword" autocomplete="new-password" required>
+                        <button type="button" class="toggle-visibility-btn" data-target="confirmPassword" aria-label="Show confirm password">👁</button>
+                    </div>
+                    <p class="field-error" id="confirmPasswordError" hidden></p>
+                </div>
+
+                <!-- Server / validation error banner -->
+                <p class="field-error" id="passwordFormError" hidden></p>
+
+            </form>
+
+            <div class="settings-footer">
+                <button type="button" class="secondary-btn" id="cancelPasswordDialog" data-i18n="settings.cancel">Cancel</button>
+                <button type="submit" form="passwordForm" class="primary-btn" id="updatePasswordBtn" data-i18n="settings.updatePassword">Update Password</button>
+            </div>
+
+        </div>
+
+    </div>
+
+
+<!-- ============================================================
+         GENERIC CONFIRM DIALOG
+         Used for: Logout.
+         Title/message/button text are set dynamically by settings.js.
+    ============================================================= -->
+    <div class="nested-dialog-layer"
+         id="confirmDialogOverlay"
+         role="alertdialog"
+         aria-modal="true"
+         aria-labelledby="confirmDialogTitle"
+         aria-describedby="confirmDialogMessage"
+         aria-hidden="true"
+         data-open="false">
+
+        <div class="settings-modal small-modal confirm-modal" id="confirmDialogModal">
+
+            <div class="settings-header">
+                <div class="settings-header-text">
+                    <h2 id="confirmDialogTitle">Are you sure?</h2>
+                </div>
+                <button type="button" class="close-settings-btn" id="closeConfirmDialogBtn" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+
+            <div class="settings-body">
+                <p id="confirmDialogMessage">This action cannot be undone.</p>
+            </div>
+
+            <div class="settings-footer">
+                <button type="button" class="secondary-btn" id="cancelConfirmDialog">Cancel</button>
+                <button type="button" class="primary-btn" id="confirmDialogActionBtn">Confirm</button>
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- ============================================================
+         DELETE ACCOUNT DIALOG (requires typing DELETE)
+    ============================================================= -->
+    <div class="nested-dialog-layer"
+         id="deleteAccountOverlay"
+         role="alertdialog"
+         aria-modal="true"
+         aria-labelledby="deleteAccountTitle"
+         aria-describedby="deleteAccountMessage"
+         aria-hidden="true"
+         data-open="false">
+
+        <div class="settings-modal small-modal confirm-modal danger-modal" id="deleteAccountModal">
+
+            <div class="settings-header">
+                <div class="settings-header-text">
+                    <h2 id="deleteAccountTitle" class="danger-text" data-i18n="settings.deleteAccount">Delete Account</h2>
+                </div>
+                <button type="button" class="close-settings-btn" id="closeDeleteAccountBtn" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+
+            <div class="settings-body">
+                <p id="deleteAccountMessage" data-i18n="settings.deleteAccountMessage">
+                    This will permanently delete your account, all uploaded files, and your entire
+                    chat history. <strong>This action cannot be undone.</strong>
+                </p>
+                <div class="setting-column">
+                    <label class="setting-title" for="deleteAccountConfirmInput" data-i18n="settings.typeDelete">
+                        Type <strong>DELETE</strong> to confirm
+                    </label>
+                    <input type="text"
+                           id="deleteAccountConfirmInput"
+                           class="danger-confirm-input"
+                           placeholder="Type DELETE to confirm"
+                           autocomplete="off"
+                           spellcheck="false"
+                           aria-describedby="deleteAccountMessage">
+                    <p class="field-error" id="deleteAccountError" hidden></p>
+                </div>
+            </div>
+
+            <div class="settings-footer">
+                <button type="button" class="secondary-btn" id="cancelDeleteAccount" data-i18n="settings.cancel">Cancel</button>
+                <button type="button" class="setting-btn danger-btn" id="confirmDeleteAccountBtn" disabled data-i18n="settings.deleteAccount">
+                    Delete Account
+                </button>
+            </div>
+
+        </div>
 
     </div>
 
