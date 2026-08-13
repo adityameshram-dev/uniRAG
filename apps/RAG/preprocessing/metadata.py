@@ -50,10 +50,11 @@ def count_characters(text):
     return len(text)
 
 
-def generate_metadata(text, file_path, file_type, user_id=None, chat_id=None):
+def generate_metadata(text, file_path, file_type, user_id=None, chat_id=None, image_data=None, original_name=None):
     
     metadata = {
         "filename": get_filename(file_path),
+        "original_name": original_name or get_filename(file_path),
         "extension": get_extension(file_path),
         "document_type": file_type,
         "file_size_mb": get_file_size_mb(file_path),
@@ -66,5 +67,14 @@ def generate_metadata(text, file_path, file_type, user_id=None, chat_id=None):
         "user_id": user_id,
         "chat_id": chat_id,
     }
+
+    # Image-specific fields. The BLIP description and OCR text are kept
+    # logically separate from the combined text that feeds chunking/embedding.
+    # Only applied for image uploads; all other file types keep the existing
+    # metadata behaviour.
+    if file_type == "image" and isinstance(image_data, dict):
+        metadata["image_description"] = image_data.get("image_description")
+        metadata["ocr_text"] = image_data.get("ocr_text")
+        metadata["combined_text"] = image_data.get("combined_text", text)
 
     return metadata

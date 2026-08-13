@@ -36,6 +36,7 @@ class SimilaritySearcher:
         query_embedding: np.ndarray,
         top_k: int = 5,
         chat_id: int | None = None,
+        user_id: int | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
         """
         Run a FAISS similarity search.
@@ -85,6 +86,15 @@ class SimilaritySearcher:
                 for vector_id, record in metadata.items()
                 if isinstance(record, dict) and str(record.get("chat_id")) == str(chat_id)
             ]
+            # Defensive user isolation at the retrieval level: even though chat
+            # ids are globally unique (owned by a single user), restrict the
+            # searchable set to vectors that also belong to the active user.
+            if user_id is not None:
+                allowed_ids = [
+                    vector_id
+                    for vector_id in allowed_ids
+                    if str(metadata.get(str(vector_id), {}).get("user_id")) == str(user_id)
+                ]
             if not allowed_ids:
                 raise EmptyIndexError(
                     f"No vectors for chat_id={chat_id}; nothing to search."

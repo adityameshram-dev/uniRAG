@@ -153,6 +153,9 @@ function attachDeleteEvent(deleteBtn) {
         try {
             const formData = new FormData();
             formData.append("stored_name", storedName);
+            if (state.currentChatId) {
+                formData.append("chat_id", String(state.currentChatId));
+            }
 
             const response = await fetch("/workspace/remove/", {
                 method: "POST",
@@ -198,6 +201,36 @@ function decrementStat(type) {
             if (state.stats.audios > 0) state.stats.audios--;
             break;
     }
+}
+
+// Replace the upload feed with the active chat's documents (used when a chat is
+// reopened from History). The feed and statistics reflect ONLY the active chat.
+function renderDocumentsForChat(documents) {
+    uploadFeed.innerHTML = "";
+    state.stats = { pdfs: 0, documents: 0, images: 0, audios: 0 };
+
+    (documents || []).forEach(function (d) {
+        const type = String(d.type || "").toLowerCase();
+        addFeedItem(
+            d.name || d.stored_as || "File",
+            type,
+            d.stored_as,
+            d.status || "extracted"
+        );
+        if (type === "pdf") state.stats.pdfs++;
+        else if (type === "docx") state.stats.documents++;
+        else if (type === "image") state.stats.images++;
+        else if (type === "audio") state.stats.audios++;
+    });
+
+    updateStatistics();
+}
+
+// Clear the upload feed and stats for a brand-new chat (no documents yet).
+function resetDocumentsForNewChat() {
+    uploadFeed.innerHTML = "";
+    state.stats = { pdfs: 0, documents: 0, images: 0, audios: 0 };
+    updateStatistics();
 }
 
 document.querySelectorAll(".feed-delete").forEach(btn => {
@@ -268,8 +301,14 @@ doneBtn.addEventListener("click", async function () {
     state.isExtracting = true;
 
     try {
+        const formData = new FormData();
+        if (state.currentChatId) {
+            formData.append("chat_id", String(state.currentChatId));
+        }
+
         const response = await fetch("/workspace/done/", {
             method: "POST",
+            body: formData,
             headers: {
                 "X-CSRFToken": csrftoken
             }
@@ -619,6 +658,9 @@ window.UniRAGChat = {
             state.sources = [];
             renderSources([]);
 
+            // Restore ONLY this chat's uploaded documents in the data panel.
+            renderDocumentsForChat(data.documents);
+
             data.messages.forEach(function (message) {
                 if (message.role === "assistant") {
                     appendBotMarkdown(message.content || "");
@@ -687,6 +729,7 @@ if (newChatLink) {
         state.currentChatId = null;
         chatLog.innerHTML = `<div id="chatWelcome" class="chat-welcome" aria-hidden="true"></div>`;
         renderSources([]);
+        resetDocumentsForNewChat();
         displayWelcomeGreeting();
     });
 }

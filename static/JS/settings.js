@@ -318,15 +318,38 @@
     // inside .panel-title / .panel-subtitle). If the element has no
     // element children, this behaves exactly like `el.textContent = value`
     // did before. If it does have element children, only the element's
-    // own trailing text node is rewritten — icons and other markup the
+    // existing visible text node is rewritten — icons and other markup the
     // rest of the app relies on are left completely untouched.
+    //
+    // NOTE: we rewrite the text node that actually carries the visible
+    // characters (the label between the icon and the "New Chat" link),
+    // NOT the element's last child. Using el.lastChild was wrong for
+    // .panel-center .panel-title, whose lastChild is the "New Chat" <a>
+    // (or its trailing whitespace), so the translated label ("Ask UniRAG")
+    // got appended AGAIN at the very end — producing a duplicate black
+    // "Ask UniRAG" right after the "New Chat" button. Any such stray
+    // duplicate text nodes are also cleared here so repeated opens stay
+    // clean.
     // ------------------------------------------------------------------
     function setElementText(el, value) {
         var hasElementChild = false;
+        var labelTextNode = null;
+
         for (var i = 0; i < el.childNodes.length; i++) {
-            if (el.childNodes[i].nodeType === 1) {
+            var child = el.childNodes[i];
+            if (child.nodeType === 1) {
                 hasElementChild = true;
-                break;
+                continue;
+            }
+            if (child.nodeType === 3 && /\S/.test(child.nodeValue || "")) {
+                // A text node that actually carries visible characters.
+                if (labelTextNode === null) {
+                    labelTextNode = child;
+                } else {
+                    // Strip any extra/duplicate label text nodes so only
+                    // one copy of the label remains in the element.
+                    child.nodeValue = "";
+                }
             }
         }
 
@@ -335,11 +358,26 @@
             return;
         }
 
-        var lastNode = el.lastChild;
-        if (lastNode && lastNode.nodeType === 3) {
-            lastNode.textContent = " " + value;
+        if (labelTextNode) {
+            labelTextNode.nodeValue = " " + value;
+            return;
+        }
+
+        // No visible text node exists yet — insert the label right after
+        // the first element child so it renders in the natural text
+        // position rather than at the very end of the element.
+        var firstElement = null;
+        for (var j = 0; j < el.childNodes.length; j++) {
+            if (el.childNodes[j].nodeType === 1) {
+                firstElement = el.childNodes[j];
+                break;
+            }
+        }
+        var textNode = document.createTextNode(" " + value);
+        if (firstElement && firstElement.nextSibling) {
+            el.insertBefore(textNode, firstElement.nextSibling);
         } else {
-            el.appendChild(document.createTextNode(" " + value));
+            el.appendChild(textNode);
         }
     }
 

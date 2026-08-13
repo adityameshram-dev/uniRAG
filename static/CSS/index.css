@@ -395,7 +395,7 @@ body {
 }
 
 .feed-item[data-status="extracting"] .feed-status {
-    color: red;
+    color: orange;
 }
 
 .feed-item[data-status="completed"] .feed-status {

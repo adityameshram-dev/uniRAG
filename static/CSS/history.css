@@ -408,3 +408,35 @@
     }
 }
 
+.back-settings-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+
+
+    padding: 12px 24px;
+    min-width: 70px;
+
+    background: #2563eb;
+    color: #ffffff;
+
+    border: none;
+    border-radius: 14px;
+
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+
+    transition: all 0.2s ease;
+}
+
+.back-settings-btn:hover {
+    background: #1d4ed8;
+    transform: translateY(-2px);
+    box-shadow: 0 5px 12px rgba(37, 99, 235, 0.25);
+}
+
+.back-settings-btn:active {
+    transform: translateY(0);
+}

@@ -10,6 +10,7 @@ logger = logging.getLogger(__name__)
 # Fields that are copied straight through from the stored metadata record.
 PASSTHROUGH_FIELDS = (
     "filename",
+    "original_name",
     "extension",
     "document_type",
     "file_size_mb",
