@@ -199,11 +199,23 @@ class UploadService:
             try:
                 request.session.modified = True
 
-                extracted_text = extract(file_path)
+                extracted = extract(file_path)
                 # Page-aware extraction for PDFs (per-physical-page text) so
                 # the pipeline can store page_start/page_end per chunk. Other
                 # file types return None -> no page attribution.
                 pages = extract_pages(file_path)
+
+                # Image extraction returns a structured dict
+                # (image_description / ocr_text / combined_text) so the pipeline
+                # can keep the sources separate in metadata, while the combined
+                # text still drives chunking -> embedding -> FAISS. Every other
+                # file type returns a plain string.
+                image_data = None
+                if isinstance(extracted, dict):
+                    extracted_text = extracted.get("combined_text", "")
+                    image_data = extracted
+                else:
+                    extracted_text = extracted
 
                 process_document(
                     extracted_text,
@@ -212,6 +224,7 @@ class UploadService:
                     user_id=request.user.id,
                     chat_id=chat_id,
                     pages=pages,
+                    image_data=image_data,
                 )
 
                 rec["extracted"] = True

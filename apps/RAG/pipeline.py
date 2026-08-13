@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 PAGE_SEPARATOR = "\n\n"
 
 
-def process_document(text, file_path, file_type, user_id=None, chat_id=None, pages=None):
+def process_document(text, file_path, file_type, user_id=None, chat_id=None, pages=None, image_data=None):
 
     extension = file_path.suffix.lower()
 
@@ -20,7 +20,14 @@ def process_document(text, file_path, file_type, user_id=None, chat_id=None, pag
         logger.warning("Skipping document with unsupported extension: %s", extension)
         return
 
-    metadata = generate_metadata(text, file_path, file_type, user_id=user_id, chat_id=chat_id)
+    metadata = generate_metadata(
+        text,
+        file_path,
+        file_type,
+        user_id=user_id,
+        chat_id=chat_id,
+        image_data=image_data,
+    )
 
     # Build the per-chunk payloads. For PDFs, when page text is available, we
     # chunk with page-aware boundaries so each chunk keeps page_start/page_end.
