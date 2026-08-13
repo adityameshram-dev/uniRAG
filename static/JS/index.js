@@ -795,11 +795,10 @@ function renderSources(sources) {
     });
 
     if (!state.sources.length) {
-        sourcesBody.innerHTML = `
-            <p class="results-empty">
-                No source available.
-            </p>
-        `;
+        // No sources available (e.g. the answer was a no-result response or the
+        // user asked in a chat with no documents). Render nothing instead of an
+        // empty/placeholder Sources panel so no misleading source UI appears.
+        sourcesBody.innerHTML = "";
         return;
     }
 

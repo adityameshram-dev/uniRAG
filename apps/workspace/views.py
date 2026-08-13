@@ -16,11 +16,16 @@ from django.views.decorators.http import require_GET, require_POST
 
 from apps.workspace.exceptions import UploadSaveError, UploadValidationError
 from apps.workspace.services.upload_service import UploadService
-from apps.RAG.retrieval.rag_service import RAGService, RAGConfig
+from apps.RAG.retrieval.rag_service import (
+    RAGService,
+    RAGConfig,
+    NO_RESULT_MESSAGE,
+)
 from apps.workspace.models import Chat, ChatMessage
 from apps.RAG.retrieval.exceptions import (
     RetrievalError,
     EmbeddingError,
+    EmptyIndexError,
     LLMConnectionError,
     LLMTimeoutError,
 )
@@ -325,10 +330,29 @@ def chat(request):
     try:
         result = RAGService().answer(question, config)
 
+    except EmptyIndexError as exc:
+        # No vectors/documents exist for this chat (e.g. the user asked about a
+        # document that belongs to a different chat). This is a normal "no
+        # related content" situation, NOT something to expose to the user. Log
+        # the internal detail for developers, but return a clean no-result
+        # answer with no sources and no chat/vector/FAISS internals.
+        logger.warning(
+            "No retrievable content for user %s, chat %s: %s",
+            request.user.id,
+            current_chat.id if current_chat is not None else None,
+            exc,
+        )
+        result = {
+            "answer": NO_RESULT_MESSAGE,
+            "sources": [],
+            "document_sources": [],
+            "retrieved_chunks": [],
+        }
+
     except EmbeddingError as exc:
         logger.exception("Embedding failed for user %s", request.user.id)
         return JsonResponse(
-            {"success": False, "error": str(exc)},
+            {"success": False, "error": NO_RESULT_MESSAGE},
             status=500,
         )
 
@@ -353,9 +377,12 @@ def chat(request):
         )
 
     except RetrievalError as exc:
+        # Never surface the raw internal message (it can contain chat ids,
+        # vector ids, FAISS/index details, etc.). Log it for developers and
+        # return a sanitized generic no-result message.
         logger.exception("Retrieval failed for user %s", request.user.id)
         return JsonResponse(
-            {"success": False, "error": str(exc)},
+            {"success": False, "error": NO_RESULT_MESSAGE},
             status=500,
         )
 

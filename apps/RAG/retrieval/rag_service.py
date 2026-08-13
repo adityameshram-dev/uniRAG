@@ -23,6 +23,7 @@ Return shape
 from __future__ import annotations
 
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -38,6 +39,79 @@ from apps.RAG.retrieval.reranker import RerankerPipeline, noop_reranker
 from apps.RAG.retrieval.search import SimilaritySearcher
 
 logger = logging.getLogger(__name__)
+
+# The single, user-safe message returned whenever no answer can be grounded in
+# the uploaded documents. This is the only text we ever show to the end user in
+# the "no result" cases — it never leaks chat ids, vector ids, FAISS, embeddings
+# or any other internal retrieval detail.
+NO_RESULT_MESSAGE = "I can't find related content in the uploaded documents."
+
+# Substrings (lowercased) that identify an LLM "not found / cannot answer"
+# response. These are matched against a normalized version of the model output.
+# The "related content" variants are the most important because they match the
+# canonical NO_RESULT_MESSAGE and its common rewrites (can't/cannot/couldn't).
+_NO_ANSWER_PHRASES = (
+    # "related content" / "relevant content" variants
+    "can't find related content",
+    "cannot find related content",
+    "couldn't find related content",
+    "could not find related content",
+    "cannot find any related content",
+    "can't find any related content",
+    "no related content",
+    "no relevant content",
+    "related content was not found",
+    "related content is not available",
+    "relevant content was not found",
+    "no content was found",
+    # "answer" variants
+    "cannot find the answer",
+    "can't find the answer",
+    "couldn't find the answer",
+    "could not find the answer",
+    "cannot find any answer",
+    "unable to find the answer",
+    # "information" variants
+    "no relevant information was found",
+    "no relevant information found",
+    "couldn't find relevant information",
+    "could not find relevant information",
+    "the answer is not available",
+    "answer is not available in the uploaded document",
+    "not available in the uploaded document",
+    "not present in the uploaded document",
+    "not found in the uploaded document",
+    "not found in the provided documents",
+    "cannot answer this question",
+    "i cannot answer",
+    "i don't have enough information",
+)
+
+
+def is_no_answer(text: str) -> bool:
+    """Return True when an LLM reply indicates the answer was NOT found.
+
+    This is deliberately a substring match on normalized text so that a
+    variety of equivalent phrasings from different models are all treated as
+    "not found". A missing/empty response is also treated as not found.
+
+    As a robust fallback, any reply that is an exact (case/apostrophe-
+    insensitive) rewrite of the canonical NO_RESULT_MESSAGE is also treated as
+    not found.
+    """
+    if not text or not str(text).strip():
+        return True
+    normalized = re.sub(r"\s+", " ", str(text)).strip().lower()
+
+    # Treat can't <-> cannot as equivalent so canonical rewrites are caught
+    # even if the model picks a different contraction.
+    normalized_variant = normalized.replace("can't", "cannot")
+    canonical = re.sub(r"\s+", " ", NO_RESULT_MESSAGE).strip().lower()
+    if normalized_variant == canonical.replace("can't", "cannot"):
+        return True
+
+    return any(phrase in normalized for phrase in _NO_ANSWER_PHRASES)
+
 
 
 @dataclass
@@ -158,6 +232,20 @@ class RAGService:
         # 8. Ask the LLM.
         answer = self._generate_answer(prompt, config)
         timings["llm"] = round(self._llm_elapsed, 4) if hasattr(self, "_llm_elapsed") else 0.0
+
+        # 8b. If the model could not find the answer in the retrieved context,
+        # do NOT surface the retrieved top-K chunks as user-facing sources.
+        # Retrieved chunks are only retrieval candidates; they are not valid
+        # sources unless the answer is actually grounded in them. When the
+        # model says it could not find the answer, replace the answer with the
+        # safe no-result message and return no sources at all.
+        if is_no_answer(answer):
+            logger.info(
+                "LLM indicated no answer was found; returning safe no-result "
+                "response with empty sources."
+            )
+            answer = NO_RESULT_MESSAGE
+            records = []
 
         # 9. Compose the result.
         result = {

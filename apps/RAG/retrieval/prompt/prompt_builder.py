@@ -21,7 +21,7 @@ STRICT RULES
 
 4. If the answer is not present in the retrieved context, reply EXACTLY:
 
-"I cannot find the answer to this question in the uploaded document."
+"I can't find related content in the uploaded documents."
 
 5. If the retrieved context contains conflicting information, clearly mention the conflict instead of choosing one side.
 
