@@ -104,14 +104,6 @@
             </div>
         </section>
 
-        <!-- LOGOUT -->
-        <section class="settings-section" aria-labelledby="logoutTitle">
-            <h3 id="logoutTitle"><span class="section-icon" aria-hidden="true">🚪</span> <span data-i18n="settings.logout">Logout</span></h3>
-
-            <button type="button" class="logout-full-btn" id="logoutSettingsBtn" data-i18n="settings.logoutFull">
-                Log Out of UniRAG
-            </button>
-        </section>
 
     </div>
 
@@ -195,44 +187,6 @@
 
     </div>
 
-
-<!-- ============================================================
-         GENERIC CONFIRM DIALOG
-         Used for: Logout.
-         Title/message/button text are set dynamically by settings.js.
-    ============================================================= -->
-    <div class="nested-dialog-layer"
-         id="confirmDialogOverlay"
-         role="alertdialog"
-         aria-modal="true"
-         aria-labelledby="confirmDialogTitle"
-         aria-describedby="confirmDialogMessage"
-         aria-hidden="true"
-         data-open="false">
-
-        <div class="settings-modal small-modal confirm-modal" id="confirmDialogModal">
-
-            <div class="settings-header">
-                <div class="settings-header-text">
-                    <h2 id="confirmDialogTitle">Are you sure?</h2>
-                </div>
-                <button type="button" class="close-settings-btn" id="closeConfirmDialogBtn" aria-label="Close">
-                    <span aria-hidden="true">&times;</span>
-                </button>
-            </div>
-
-            <div class="settings-body">
-                <p id="confirmDialogMessage">This action cannot be undone.</p>
-            </div>
-
-            <div class="settings-footer">
-                <button type="button" class="secondary-btn" id="cancelConfirmDialog">Cancel</button>
-                <button type="button" class="primary-btn" id="confirmDialogActionBtn">Confirm</button>
-            </div>
-
-        </div>
-
-    </div>
 
 
     <!-- ============================================================
