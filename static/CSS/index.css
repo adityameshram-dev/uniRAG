@@ -28,6 +28,7 @@
     --text-dim: #9a9ba5;
     --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
 }
+
 * {
     box-sizing: border-box;
 }
@@ -746,7 +747,8 @@ body {
     margin: 6px 0 0 0;
     color: #0f172a;
     letter-spacing: -0.5px;
-font-family:'Times New Roman', Times, serif}
+    font-family: 'Times New Roman', Times, serif
+}
 
 /* Slight darker text in dark-theme */
 :root.dark-theme .welcome-heading {
@@ -779,7 +781,9 @@ font-family:'Times New Roman', Times, serif}
 
 /* Slightly larger on wide screens */
 @media (min-width: 900px) {
-    .welcome-heading { font-size: 36px; }
+    .welcome-heading {
+        font-size: 36px;
+    }
 }
 
 .message-content.markdown-body h2 {
@@ -1776,7 +1780,7 @@ font-family:'Times New Roman', Times, serif}
 
 .newchat {
     position: relative;
-   margin-right: 10px;
+    margin-left: 620px;
     display: inline-flex;
     align-items: center;
     gap: 4px;
