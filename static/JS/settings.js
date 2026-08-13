@@ -647,17 +647,12 @@
             var strengthMeter = root.querySelector("#strengthMeter");
             var strengthLabel = root.querySelector("#strengthLabel");
 
-            var confirmDialogEl = root.querySelector("#confirmDialogOverlay");
-            var confirmTitleEl = root.querySelector("#confirmDialogTitle");
-            var confirmMessageEl = root.querySelector("#confirmDialogMessage");
-
             var deleteAccountDialogEl = root.querySelector("#deleteAccountOverlay");
             var deleteAccountBtn = root.querySelector("#deleteAccountBtn");
             var deleteAccountInput = root.querySelector("#deleteAccountConfirmInput");
             var confirmDeleteAccountBtn = root.querySelector("#confirmDeleteAccountBtn");
             var deleteAccountError = root.querySelector("#deleteAccountError");
 
-            var logoutSettingsBtn = root.querySelector("#logoutSettingsBtn");
             var saveSettingsBtn = root.querySelector("#saveSettings");
             var cancelSettingsBtn = root.querySelector("#cancelSettings");
 
@@ -683,7 +678,7 @@
             // works correctly regardless of exactly which wrapper element
             // the popup controller passes in.
             // ------------------------------------------------------------
-            [passwordDialogEl, confirmDialogEl, deleteAccountDialogEl].forEach(function (el) {
+            [passwordDialogEl, deleteAccountDialogEl].forEach(function (el) {
                 if (el && el.parentNode !== document.body) {
                     document.body.appendChild(el);
                     detachedDialogs.push(el);
@@ -946,65 +941,7 @@
             // ------------------------------------------------------------
             // Generic confirm dialog (Logout)
             // ------------------------------------------------------------
-            var confirmDialog = createDialog(confirmDialogEl, {
-                focusOnOpen: "#cancelConfirmDialog",
-            });
-            if (confirmDialog) dialogs.push(confirmDialog);
-
-            on(root.querySelector("#closeConfirmDialogBtn"), "click", function () {
-                if (confirmDialog) confirmDialog.close();
-            });
-            on(root.querySelector("#cancelConfirmDialog"), "click", function () {
-                if (confirmDialog) confirmDialog.close();
-            });
-
-            function askConfirmation(config) {
-                if (!confirmDialog || !confirmTitleEl || !confirmMessageEl) return;
-
-                var actionBtn = root.querySelector("#confirmDialogActionBtn");
-                if (!actionBtn) return;
-
-                confirmTitleEl.textContent = translateKey(config.titleKey, config.title);
-                confirmMessageEl.textContent = translateKey(config.messageKey, config.message);
-                actionBtn.textContent = translateKey(config.confirmLabelKey, config.confirmLabel);
-                actionBtn.classList.toggle("danger-btn", Boolean(config.danger));
-
-                // Replace the button to guarantee only the latest handler is bound.
-                var freshBtn = actionBtn.cloneNode(true);
-                actionBtn.parentNode.replaceChild(freshBtn, actionBtn);
-                freshBtn.addEventListener("click", function () {
-                    try {
-                        if (typeof config.onConfirm === "function") config.onConfirm();
-                    } finally {
-                        confirmDialog.close();
-                    }
-                });
-
-                confirmDialog.open();
-            }
-
-            // Logout — real Django logout URL from the topbar dropdown.
-            if (logoutSettingsBtn) {
-                on(logoutSettingsBtn, "click", function () {
-                    askConfirmation({
-                        titleKey: "confirm.logout.title",
-                        title: "Log out of UniRAG?",
-                        messageKey: "confirm.logout.message",
-                        message: "You'll need to sign in again to access your workspace.",
-                        confirmLabelKey: "confirm.logout.btn",
-                        confirmLabel: "Log Out",
-                        danger: true,
-                        onConfirm: function () {
-                            var logoutLink = document.querySelector(".logout-link");
-                            var href = logoutLink
-                                ? logoutLink.getAttribute("href")
-                                : "/logout/";
-                            window.location.href = href;
-                        },
-                    });
-                });
-            }
-
+           
             // ------------------------------------------------------------
             // Save / Cancel
             // ------------------------------------------------------------

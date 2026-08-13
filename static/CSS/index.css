@@ -1776,7 +1776,7 @@ font-family:'Times New Roman', Times, serif}
 
 .newchat {
     position: relative;
-    margin-left: 620px;
+   margin-right: 10px;
     display: inline-flex;
     align-items: center;
     gap: 4px;

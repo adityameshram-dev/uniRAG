@@ -1,5 +1,4 @@
-.settings-overlay,
-.nested-dialog-layer {
+.settings-overlay {
     /* Tokens */
     --settings-bg: #ffffff;
     --settings-surface: #f7f7f8;
@@ -17,6 +16,40 @@
     position: fixed;
     inset: 0;
     z-index: 9999;
+    background: rgba(0, 0, 0, 0.5);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.28s var(--settings-ease),
+        visibility 0.28s var(--settings-ease);
+}
+
+/* Nested dialogs: same styles as .settings-overlay but with very high z-index
+   to appear above ProfilePopup. */
+.nested-dialog-layer {
+    /* Tokens (inherited from .settings-overlay styles) */
+    --settings-bg: #ffffff;
+    --settings-surface: #f7f7f8;
+    --settings-surface-hover: #ececee;
+    --settings-text: #202123;
+    --settings-text-dim: #6b7280;
+    --settings-border: #e5e7eb;
+    --settings-primary: #10a37f;
+    --settings-primary-hover: #0e8a6c;
+    --settings-danger: #dc2626;
+    --settings-shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
+    --settings-radius: 20px;
+    --settings-ease: cubic-bezier(0.16, 1, 0.3, 1);
+    --settings-fast: 0.2s var(--settings-ease);
+    position: fixed;
+    inset: 0;
+    z-index: 2147483647;
     background: rgba(0, 0, 0, 0.5);
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
@@ -55,6 +88,7 @@
     visibility: visible;
     pointer-events: auto;
 }
+
 
 .settings-overlay[data-open="true"] .settings-modal,
 .nested-dialog-layer[data-open="true"] .settings-modal {
@@ -111,11 +145,6 @@
     gap: 16px;
     padding: 26px 28px 22px;
     border-bottom: 1px solid var(--settings-border);
-}
-
-.settings-header-text {
-    flex: 1;
-    min-width: 0;
 }
 
 .settings-header h2 {
@@ -728,38 +757,18 @@
 }
 
 /* full-width logout button */
-.logout-full-btn {
-    width: 100%;
-    padding: 13px 20px;
-    border: none;
-    border-radius: 12px;
-    background: rgba(220, 38, 38, 0.08);
-    color: var(--settings-danger);
-    font-size: 14.5px;
-    font-weight: 700;
-    font-family: inherit;
-    cursor: pointer;
-    transition: background var(--settings-fast), transform 0.1s ease;
-}
 
-.logout-full-btn:hover {
-    background: rgba(220, 38, 38, 0.16);
-}
-
-.logout-full-btn:active {
-    transform: scale(0.98);
-}
-
-.logout-full-btn:focus-visible {
-    outline: 2px solid var(--settings-danger);
-    outline-offset: 2px;
-}
 
 /* ---------------- nested dialogs (stack above Settings) ---------------- */
 
-.nested-dialog-layer {
-    z-index: 10050;
-}
+/* Nested dialogs are detached to document.body in settings.js so they
+   escape #profileModal's transform (which would otherwise reposition a
+   position:fixed layer). That fixes POSITIONING only, not STACKING: as a
+   direct child of <body>, this layer's z-index is compared against the
+   ProfilePopup wrapper's own z-index. 10050 was not high enough to beat
+   that wrapper, so the dialog rendered BEHIND the still-visible Settings
+   modal (dim overlay present, modal card invisible). The z-index is now
+   set at line 32 to reliably win against any host-page stacking context. */
 
 .small-modal {
     width: min(440px, 100%);
@@ -949,14 +958,6 @@
     background: var(--settings-surface);
     border-color: var(--settings-border);
     color: var(--settings-text);
-}
-
-:root.dark-theme .logout-full-btn {
-    background: rgba(248, 113, 113, 0.12);
-}
-
-:root.dark-theme .logout-full-btn:hover {
-    background: rgba(248, 113, 113, 0.2);
 }
 
 /* ---------------- responsive additions ---------------- */
