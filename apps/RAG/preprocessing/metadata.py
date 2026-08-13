@@ -50,10 +50,11 @@ def count_characters(text):
     return len(text)
 
 
-def generate_metadata(text, file_path, file_type, user_id=None, chat_id=None, image_data=None):
+def generate_metadata(text, file_path, file_type, user_id=None, chat_id=None, image_data=None, original_name=None):
     
     metadata = {
         "filename": get_filename(file_path),
+        "original_name": original_name or get_filename(file_path),
         "extension": get_extension(file_path),
         "document_type": file_type,
         "file_size_mb": get_file_size_mb(file_path),

@@ -120,6 +120,7 @@ class RAGService:
             query_embedding,
             config.top_k,
             chat_id=config.chat_id,
+            user_id=config.user_id,
         )
         timings["search"] = round(time.perf_counter() - t0, 4)
 

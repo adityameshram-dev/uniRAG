@@ -2,6 +2,7 @@ import logging
 from datetime import datetime
 from pathlib import Path
 import os
+import json
 
 from django.conf import settings as django_settings
 from django.contrib.auth import get_user_model, logout, update_session_auth_hash
@@ -82,7 +83,13 @@ def _log_activity(request, activity_type, title, meta=""):
 # ------------------------------------------------------------------
 @login_required
 def home(request):
-    uploaded_files = request.session.get("uploaded_files", [])
+    # A fresh page load always starts a brand-new chat (frontend
+    # ``state.currentChatId`` is ``null``), so the active-chat document scope is
+    # empty. Previously the whole per-user session list was shown, which leaked
+    # every chat's uploaded files into the UI. With per-chat isolation the data
+    # ingestion panel starts empty; a chat's documents are restored when the
+    # user opens that chat from History.
+    uploaded_files = []
     profile_image_exists = False
 
     if hasattr(request.user, "profile"):
@@ -163,28 +170,53 @@ def upload(request):
 @login_required
 @require_POST
 def remove_file(request):
-    """Remove an uploaded file from backend storage and session."""
+    """Remove an uploaded file belonging to the active chat, scoped by user+chat."""
     stored_name = request.POST.get("stored_name")
     if not stored_name:
         return JsonResponse({"success": False, "error": "No stored_name provided."}, status=400)
 
-    payload = UploadService.remove_file(request, stored_name)
-    status = 200 if payload["success"] else 404
+    chat_id = request.POST.get("chat_id")
+    if not chat_id:
+        return JsonResponse({"success": False, "error": "Missing active chat."}, status=400)
+
+    # Verify the user owns the active chat before any removal.
+    try:
+        current_chat = Chat.objects.get(id=chat_id, user=request.user)
+    except Chat.DoesNotExist:
+        return JsonResponse({"success": False, "error": "Chat not found."}, status=404)
+
+    payload = UploadService.remove_file(request, stored_name, chat_id=current_chat.id)
     if payload.get("success"):
+        # Also purge this chat+document's vectors so RAG stops retrieving it.
+        _purge_chat_document_vectors(request.user.id, current_chat.id, stored_name)
         _log_activity(
             request,
             "upload",
             payload.get("filename", "File"),
             "Removed",
         )
-    return JsonResponse(payload, status=status)
+        return JsonResponse(payload)
+    return JsonResponse(payload, status=404)
 
 
 @login_required
 @require_POST
 def done(request):
-    """Start extraction for all remaining uploaded files."""
-    payload = UploadService.process_done(request)
+    """Start extraction for the active chat's pending uploaded files only."""
+    chat_id = request.POST.get("chat_id")
+    if not chat_id:
+        # No active chat -> there is nothing to extract. Keep the existing
+        # friendly "no new files" UX instead of erroring out.
+        return JsonResponse(
+            {"success": True, "no_pending": True, "no_new_files": True, "results": []}
+        )
+
+    try:
+        current_chat = Chat.objects.get(id=chat_id, user=request.user)
+    except Chat.DoesNotExist:
+        return JsonResponse({"success": False, "error": "Chat not found."}, status=404)
+
+    payload = UploadService.process_done(request, chat_id=current_chat.id)
     status = 200 if payload["success"] else 400
     if payload.get("success"):
         for result in payload.get("results", []):
@@ -674,6 +706,176 @@ def get_history(request):
 
     return JsonResponse({"success": True, "history": history})
 
+
+def _purge_chat_document_vectors(user_id, chat_id, stored_name=None):
+    """Remove FAISS vectors/metadata for a (user, chat) scope, optionally limited
+    to a single stored document name.
+
+    The FAISS store is a single shared index for all users/chats, so we rebuild
+    it keeping only rows that do NOT match the given scope.
+    """
+    import faiss as _faiss
+    import numpy as _np
+
+    from apps.RAG.retrieval.loader import IndexLoader
+
+    store_path = Path("apps/RAG/vectorstore_data")
+    index_path = store_path / "index.faiss"
+    metadata_path = store_path / "metadata.json"
+
+    if not index_path.exists() or not metadata_path.exists():
+        return
+
+    try:
+        index = _faiss.read_index(str(index_path))
+        with open(metadata_path, "r", encoding="utf-8") as handle:
+            all_metadata = json.load(handle)
+    except Exception as exc:  # noqa: BLE001 - best-effort purge
+        logger.warning(
+            "Could not read FAISS index/metadata for chat purge (%s). %s",
+            type(exc).__name__,
+            exc,
+        )
+        return
+
+    if not isinstance(all_metadata, dict) or not all_metadata:
+        return
+
+    def _matches_scope(record):
+        if not isinstance(record, dict):
+            return False
+        if str(record.get("user_id")) != str(user_id):
+            return False
+        if str(record.get("chat_id")) != str(chat_id):
+            return False
+        if stored_name is not None and str(record.get("filename")) != str(stored_name):
+            return False
+        return True
+
+    keep_ids = []
+    keep_metadata = {}
+    for raw_id, record in all_metadata.items():
+        try:
+            vector_id = int(raw_id)
+        except (TypeError, ValueError):
+            continue
+        if _matches_scope(record):
+            continue
+        keep_ids.append(vector_id)
+        keep_metadata[str(vector_id)] = record
+
+    total = index.ntotal
+    removed = total - len(keep_ids)
+
+    if removed <= 0:
+        return
+
+    try:
+        all_vectors = index.reconstruct_n(0, total)
+        keep_vectors = _np.asarray(
+            [all_vectors[i] for i in keep_ids], dtype="float32"
+        )
+
+        new_index = _faiss.IndexFlatL2(index.d)
+        if len(keep_vectors) > 0:
+            new_index.add(keep_vectors)
+        _faiss.write_index(new_index, str(index_path))
+    except Exception as exc:  # noqa: BLE001 - best-effort purge
+        logger.warning(
+            "Could not rebuild FAISS index while purging chat %s (%s). %s",
+            chat_id,
+            type(exc).__name__,
+            exc,
+        )
+        return
+
+    with open(metadata_path, "w", encoding="utf-8") as handle:
+        json.dump(keep_metadata, handle, indent=4, ensure_ascii=False)
+
+    # Drop the shared loader cache so retrieval sees the updated index.
+    try:
+        if IndexLoader._instance is not None:
+            IndexLoader._instance.reload()
+    except Exception as exc:  # noqa: BLE001 - best-effort
+        logger.warning(
+            "Could not invalidate IndexLoader cache after chat purge (%s). %s",
+            type(exc).__name__,
+            exc,
+        )
+
+    logger.info("Purged %s vectors for chat %s (user %s).", removed, chat_id, user_id)
+
+
+def _documents_for_chat(request, chat_obj):
+    """Return the documents that belong to a specific chat (user + chat scoped).
+
+    Primary source is the user's own session records tagged with the chat id
+    (these carry full UI data: display name, type, stored name, status). We then
+    merge in persistent FAISS metadata rows (user + chat scoped) so that a chat's
+    documents are still restored when reopening it from History even if the
+    session records were cleared. Rows are de-duplicated by stored name.
+    """
+    documents: list[dict] = []
+    seen_stored: set = set()
+
+    def _add(name, doc_type, stored_as, status="extracted", path=None):
+        if not stored_as or stored_as in seen_stored:
+            return
+        seen_stored.add(stored_as)
+        documents.append(
+            {
+                "name": name,
+                "type": doc_type,
+                "stored_as": stored_as,
+                "status": status,
+                "path": path,
+            }
+        )
+
+    # 1) Session records belonging to this chat (rich UI data).
+    for rec in request.session.get("uploaded_files", []):
+        if not isinstance(rec, dict):
+            continue
+        if str(rec.get("chat_id")) != str(chat_obj.id):
+            continue
+        _add(
+            rec.get("name"),
+            rec.get("type"),
+            rec.get("stored_as"),
+            status=rec.get("status") or ("extracted" if rec.get("extracted") else "uploaded"),
+            path=rec.get("path"),
+        )
+
+    # 2) Persistent FAISS metadata rows for this user + chat.
+    try:
+        metadata_path = Path("apps/RAG/vectorstore_data/metadata.json")
+        if metadata_path.exists():
+            with open(metadata_path, "r", encoding="utf-8") as handle:
+                all_metadata = json.load(handle)
+            if isinstance(all_metadata, dict):
+                for record in all_metadata.values():
+                    if not isinstance(record, dict):
+                        continue
+                    if str(record.get("user_id")) != str(request.user.id):
+                        continue
+                    if str(record.get("chat_id")) != str(chat_obj.id):
+                        continue
+                    stored_as = record.get("filename")
+                    if not stored_as:
+                        continue
+                    _add(
+                        record.get("original_name") or stored_as,
+                        record.get("document_type"),
+                        stored_as,
+                        status="extracted",
+                    )
+    except Exception as exc:  # noqa: BLE001 - best-effort metadata read
+        logger.warning("Could not read FAISS metadata for chat docs (%s). %s",
+                       type(exc).__name__, exc)
+
+    return documents
+
+
 @login_required
 @require_GET
 def get_chat_conversation(request, chat_id):
@@ -691,12 +893,15 @@ def get_chat_conversation(request, chat_id):
         for message in chat_obj.messages.all()
     ]
 
+    documents = _documents_for_chat(request, chat_obj)
+
     return JsonResponse(
         {
             "success": True,
             "chat_id": chat_obj.id,
             "title": chat_obj.title,
             "messages": messages,
+            "documents": documents,
         }
     )
 
@@ -750,6 +955,9 @@ def delete_chat(request, chat_id):
         return JsonResponse({"success": False, "error": "Chat not found."}, status=404)
 
     chat_obj.delete()
+
+    # Purge this chat's RAG vectors so they can never be retrieved again.
+    _purge_chat_document_vectors(request.user.id, chat_id)
 
     return JsonResponse({"success": True, "chat_id": chat_id})
 
