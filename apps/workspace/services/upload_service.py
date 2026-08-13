@@ -137,14 +137,32 @@ class UploadService:
         }
 
     @classmethod
-    def remove_file(cls, request: HttpRequest, stored_name: str) -> dict[str, Any]:
-        """Delete an uploaded file from disk and from session."""
+    def remove_file(
+        cls,
+        request: HttpRequest,
+        stored_name: str,
+        chat_id: int | None = None,
+    ) -> dict[str, Any]:
+        """Delete an uploaded file from disk and from session.
+
+        The removal is scoped to the active chat: only a session record whose
+        ``chat_id`` matches the active chat (and the authenticated user's own
+        session) is removed, so one chat can never remove another chat's file.
+        """
         uploaded_files = request.session.get("uploaded_files", [])
         record_to_remove = None
         remaining_files = []
 
+        def _belongs_to_chat(rec: dict[str, Any]) -> bool:
+            rec_chat = rec.get("chat_id")
+            if chat_id is None:
+                # No active chat context -> only legacy/no-chat records can be
+                # removed, never a record owned by another chat.
+                return rec_chat is None
+            return str(rec_chat) == str(chat_id)
+
         for rec in uploaded_files:
-            if rec.get("stored_as") == stored_name:
+            if rec.get("stored_as") == stored_name and _belongs_to_chat(rec):
                 record_to_remove = rec
             else:
                 remaining_files.append(rec)
@@ -169,15 +187,20 @@ class UploadService:
         return {"success": True, "filename": record_to_remove["name"]}
 
     @classmethod
-    def process_done(cls, request: HttpRequest) -> dict[str, Any]:
-        """Extract text from all pending (uploaded) files only."""
+    def process_done(cls, request: HttpRequest, chat_id: int | None = None) -> dict[str, Any]:
+        """Extract text from all pending (uploaded) files of the active chat only."""
         uploaded_files = request.session.get("uploaded_files", [])
 
-        # Filter only files with status "uploaded" (pending extraction)
+        # Filter only files with status "uploaded" (pending extraction) that
+        # belong to the active chat. Files owned by other chats (or legacy
+        # records without a chat) are never extracted here, guaranteeing the
+        # active chat never ingests another chat's documents.
         pending_files = [
-        rec for rec in uploaded_files
-        if not rec.get("extracted", False)
-]
+            rec for rec in uploaded_files
+            if not rec.get("extracted", False)
+            and chat_id is not None
+            and str(rec.get("chat_id")) == str(chat_id)
+        ]
         if not pending_files:
             return {"success": True, "no_pending": True, "no_new_files": True, "results": []}
 
@@ -225,6 +248,7 @@ class UploadService:
                     chat_id=chat_id,
                     pages=pages,
                     image_data=image_data,
+                    original_name=rec.get("name"),
                 )
 
                 rec["extracted"] = True
