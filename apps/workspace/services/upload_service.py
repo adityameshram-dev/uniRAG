@@ -27,6 +27,21 @@ SESSION_UPLOAD_LIMIT = 20
 class UploadService:
     """Orchestrates file validation, storage, and upload metadata."""
 
+    @staticmethod
+    def _belongs_to_chat(rec: dict[str, Any], chat_id: int | None) -> bool:
+        """True when a session upload record belongs to the active chat.
+
+        Used to scope duplicate detection (and chat-owned lookups) to the active
+        chat so that the same file identity in a different chat is not treated as
+        a duplicate.
+        """
+        rec_chat = rec.get("chat_id")
+        if chat_id is None:
+            # No active chat context -> only legacy/no-chat records are considered,
+            # never a record owned by another chat.
+            return rec_chat is None
+        return str(rec_chat) == str(chat_id)
+
     @classmethod
     def process_upload(
         cls,
@@ -39,10 +54,18 @@ class UploadService:
 
         uploaded_files = request.session.get("uploaded_files", [])
 
+        # Duplicate detection is scoped to the ACTIVE CHAT. A file is a duplicate
+        # only when the same file identity (name + type) already exists WITHIN THE
+        # SAME chat. Re-uploading the same physical file into a different chat is
+        # allowed, because each chat has an independent, isolated document context.
         for rec in uploaded_files:
+            if not isinstance(rec, dict):
+                continue
+            if not cls._belongs_to_chat(rec, chat_id):
+                continue
             if (
-                rec["name"] == uploaded_file.name
-                and rec["type"] == normalized_type
+                rec.get("name") == uploaded_file.name
+                and rec.get("type") == normalized_type
             ):
                 raise UploadValidationError("This file has already been uploaded.")
 
