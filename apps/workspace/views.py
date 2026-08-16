@@ -408,21 +408,25 @@ def chat(request):
     # ------------------------------------------------------------
 
     answer = result.get("answer", "")
+    user_message_id = None
+    assistant_message_id = None
 
     try:
         # Save user's question
-        ChatMessage.objects.create(
+        user_message = ChatMessage.objects.create(
             chat=current_chat,
             role="user",
             content=question,
         )
+        user_message_id = user_message.id
 
         # Save AI's answer
-        ChatMessage.objects.create(
+        assistant_message = ChatMessage.objects.create(
             chat=current_chat,
             role="assistant",
             content=answer,
         )
+        assistant_message_id = assistant_message.id
 
     except Exception:
         logger.exception(
@@ -432,13 +436,17 @@ def chat(request):
 
         # Do not break the actual chat response if history saving fails.
 
-    return JsonResponse(
-        {
-            "success": True,
-            "chat_id": current_chat.id,
-            **result,
-        }
-    )
+    response_payload = {
+        "success": True,
+        "chat_id": current_chat.id,
+        **result,
+    }
+    if user_message_id is not None:
+        response_payload["user_message_id"] = user_message_id
+    if assistant_message_id is not None:
+        response_payload["assistant_message_id"] = assistant_message_id
+
+    return JsonResponse(response_payload)
 
 
 # ------------------------------------------------------------------
@@ -913,6 +921,7 @@ def get_chat_conversation(request, chat_id):
 
     messages = [
         {
+            "id": message.id,
             "role": message.role,
             "content": message.content,
             "time": message.created_at.strftime("%Y-%m-%d %H:%M:%S"),
@@ -931,6 +940,33 @@ def get_chat_conversation(request, chat_id):
             "documents": documents,
         }
     )
+
+@login_required
+@require_POST
+def edit_chat_message(request, chat_id, message_id):
+    """Edit a user-authored chat message owned by the active user."""
+    try:
+        chat_obj = Chat.objects.get(id=chat_id, user=request.user)
+    except Chat.DoesNotExist:
+        return JsonResponse({"success": False, "error": "Chat not found."}, status=404)
+
+    try:
+        message = chat_obj.messages.get(id=message_id)
+    except ChatMessage.DoesNotExist:
+        return JsonResponse({"success": False, "error": "Message not found."}, status=404)
+
+    if message.role != "user":
+        return JsonResponse({"success": False, "error": "Only user messages can be edited."}, status=400)
+
+    content = (request.POST.get("content") or "").strip()
+    if not content:
+        return JsonResponse({"success": False, "error": "Message cannot be empty."}, status=400)
+
+    message.content = content
+    message.save(update_fields=["content"])
+
+    return JsonResponse({"success": True, "message_id": message.id, "content": message.content})
+
 
 @login_required
 @require_POST

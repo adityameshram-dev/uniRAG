@@ -490,16 +490,55 @@ chatInput.addEventListener("input", function () {
 
 sendBtn.disabled = true;
 
-function appendUserMessage(message) {
+function appendUserMessage(message, options = {}) {
     const bubble = document.createElement("div");
     bubble.className = "message user-message";
+    const contentText = message == null ? "" : String(message);
 
     bubble.innerHTML = `
-        <div class="message-content">${escapeHtml(message)}</div>
+        <div class="message-wrap">
+            <div class="message-content">${escapeHtml(contentText)}</div>
+            <div class="message-tools" aria-label="Message actions">
+                <button type="button" class="message-tool-btn copy-btn" data-copy="${escapeHtml(contentText)}" title="Copy message">🗒</button>
+            </div>
+        </div>
     `;
+
+    const contentEl = bubble.querySelector(".message-content");
+    const copyBtn = bubble.querySelector(".copy-btn");
+
+    copyBtn?.addEventListener("click", async function () {
+        const text = (this.dataset.copy || contentEl?.textContent || "").trim();
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(text);
+            } else {
+                const temp = document.createElement("textarea");
+                temp.value = text;
+                temp.setAttribute("readonly", "");
+                temp.style.position = "fixed";
+                temp.style.opacity = "0";
+                document.body.appendChild(temp);
+                temp.select();
+                document.execCommand("copy");
+                document.body.removeChild(temp);
+            }
+            this.textContent = "✓";
+            setTimeout(() => {
+                this.textContent = "🗒";
+            }, 1000);
+        } catch (error) {
+            console.error("Copy failed:", error);
+            this.textContent = "!";
+            setTimeout(() => {
+                this.textContent = "🗒";
+            }, 1200);
+        }
+    });
 
     chatLog.appendChild(bubble);
     chatLog.scrollTop = chatLog.scrollHeight;
+    return bubble;
 }
 
 function appendBotMessage(text) {
@@ -606,9 +645,25 @@ function askQuestion(question) {
 
             if (data.chat_id) {
                 state.currentChatId = data.chat_id;
-
             }
 
+            const userMessageId = data.user_message_id || null;
+            const botMessageId = data.assistant_message_id || null;
+
+            const userBubble = chatLog.querySelector(".message.user-message:last-child");
+            if (userBubble) {
+                const copyBtn = userBubble.querySelector(".copy-btn");
+                if (copyBtn) {
+                    copyBtn.dataset.copy = question;
+                }
+            }
+
+            if (botMessageId) {
+                const assistantBubble = chatLog.querySelector(".message.bot-message:last-child");
+                if (assistantBubble) {
+                    assistantBubble.dataset.messageId = String(botMessageId);
+                }
+            }
 
             appendBotMarkdown(`## Answer\n\n${data.answer || "No answer."}`);
 
@@ -665,7 +720,7 @@ window.UniRAGChat = {
                 if (message.role === "assistant") {
                     appendBotMarkdown(message.content || "");
                 } else {
-                    appendUserMessage(message.content || "");
+                    appendUserMessage(message.content || "", { messageId: message.id || null });
                 }
             });
 

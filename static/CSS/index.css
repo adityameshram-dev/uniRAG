@@ -531,6 +531,78 @@ body {
     gap: 8px;
 }
 
+.message-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    width: 100%;
+}
+
+.user-message {
+    justify-content: flex-end;
+}
+
+.user-message .message-wrap {
+    align-items: flex-end;
+}
+
+.bot-message .message-wrap {
+    align-items: flex-start;
+}
+
+.message-tools {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    margin: 6px 8px 0;
+}
+
+.message:hover .message-tools,
+.message:focus-within .message-tools {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+}
+
+.message-tool-btn {
+    border: 1px solid black;
+    background: rgba(255, 255, 255, 0.258);
+    color: #1f2937;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1;
+    transition: all 0.18s ease;
+    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12);
+}
+
+.message-tool-btn:active {
+    transform: translateY(0);
+}
+
+.user-message .message-tool-btn {
+    background: white;
+    border-color: rgba(255, 255, 255, 0.55);
+    color: black;
+    box-shadow: 0 4px 12px rgba(79, 70, 229, 0.2);
+}
+
+.user-message .message-tool-btn:hover {
+    background: white;
+    border-color: 1 px solid black;
+    color: black;
+}
+
 .chat-log::-webkit-scrollbar {
     width: 6px;
 }
@@ -628,6 +700,8 @@ body {
     padding: 8px 11px;
     border-radius: 14px;
     word-break: break-word;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
     line-height: 1.48;
     font-size: 13px;
     display: inline-block;
@@ -643,6 +717,10 @@ body {
     box-shadow: 0 6px 14px rgba(109, 91, 208, 0.14);
     text-align: left;
     text-indent: 0;
+}
+
+.user-message .message-content.is-editing {
+    display: none;
 }
 
 .bot-message .message-content {

@@ -1,14 +1,15 @@
 from django.contrib.auth import get_user_model
-from django.test import SimpleTestCase
+from django.test import TestCase
 from django.urls import reverse
 
 from apps.RAG.retrieval.filters import apply_filters
 from apps.RAG.retrieval.rag_service import RAGConfig
+from apps.workspace.models import Chat, ChatMessage
 
 User = get_user_model()
 
 
-class WorkspacePageTests(SimpleTestCase):
+class WorkspacePageTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="tester", email="tester@example.com", password="secret123")
         self.client.login(username="tester", password="secret123")
@@ -28,3 +29,23 @@ class WorkspacePageTests(SimpleTestCase):
 
         filtered = apply_filters(records, {"chat_id": 7})
         self.assertEqual([record["text"] for record in filtered], ["right chat"])
+
+
+class ChatMessageEditTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="editer", email="editer@example.com", password="secret123")
+        self.client.login(username="editer", password="secret123")
+        self.chat = Chat.objects.create(user=self.user, title="Edit demo")
+        self.message = ChatMessage.objects.create(chat=self.chat, role="user", content="Original message")
+
+    def test_edit_chat_message_updates_content(self):
+        response = self.client.post(
+            reverse("edit_chat_message", kwargs={"chat_id": self.chat.id, "message_id": self.message.id}),
+            {"content": "Updated message"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["success"])
+
+        self.message.refresh_from_db()
+        self.assertEqual(self.message.content, "Updated message")

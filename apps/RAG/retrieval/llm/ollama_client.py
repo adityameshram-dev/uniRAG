@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = "http://localhost:11434"
 DEFAULT_MODEL = "qwen3:1.7b"
-DEFAULT_TIMEOUT = 90  # seconds
+DEFAULT_TIMEOUT = 180  # seconds
 
 class OllamaClient:
 
