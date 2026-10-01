@@ -499,22 +499,41 @@ function appendUserMessage(message, options = {}) {
         <div class="message-wrap">
             <div class="message-content">${escapeHtml(contentText)}</div>
             <div class="message-tools" aria-label="Message actions">
-                <button type="button" class="message-tool-btn copy-btn" data-copy="${escapeHtml(contentText)}" title="Copy message">🗒</button>
+                <button type="button"
+                        class="message-tool-btn copy-btn"
+                        title="Copy message"
+                        aria-label="Copy message">
+                    <img src="/static/Images/copy1.webp"
+                         alt="Copy"
+                         class="copy-icon">
+                </button>
             </div>
         </div>
     `;
 
     const contentEl = bubble.querySelector(".message-content");
     const copyBtn = bubble.querySelector(".copy-btn");
+    bindMessageCopyButton(copyBtn, contentEl);
 
-    copyBtn?.addEventListener("click", async function () {
-        const text = (this.dataset.copy || contentEl?.textContent || "").trim();
+    chatLog.appendChild(bubble);
+    chatLog.scrollTop = chatLog.scrollHeight;
+    return bubble;
+}
+
+function bindMessageCopyButton(button, contentEl) {
+    if (!button || !contentEl) return;
+
+    button.addEventListener("click", async function () {
+        const textToCopy = (contentEl?.innerText || contentEl?.textContent || "").trim();
+
+        if (!textToCopy) return;
+
         try {
             if (navigator.clipboard && window.isSecureContext) {
-                await navigator.clipboard.writeText(text);
+                await navigator.clipboard.writeText(textToCopy);
             } else {
                 const temp = document.createElement("textarea");
-                temp.value = text;
+                temp.value = textToCopy;
                 temp.setAttribute("readonly", "");
                 temp.style.position = "fixed";
                 temp.style.opacity = "0";
@@ -523,58 +542,112 @@ function appendUserMessage(message, options = {}) {
                 document.execCommand("copy");
                 document.body.removeChild(temp);
             }
-            this.textContent = "✓";
+
+            this.classList.add("copied");
             setTimeout(() => {
-                this.textContent = "🗒";
+                this.classList.remove("copied");
             }, 1000);
         } catch (error) {
             console.error("Copy failed:", error);
-            this.textContent = "!";
-            setTimeout(() => {
-                this.textContent = "🗒";
-            }, 1200);
         }
     });
-
-    chatLog.appendChild(bubble);
-    chatLog.scrollTop = chatLog.scrollHeight;
-    return bubble;
 }
 
 function appendBotMessage(text) {
     const bubble = document.createElement("div");
     bubble.className = "message bot-message";
+
     bubble.innerHTML = `
-        <div class="message-content">
-            ${text}
+        <div class="message-wrap">
+            <div class="message-content">
+                ${text == null ? "" : String(text)}
+            </div>
+            <div class="message-tools" aria-label="Message actions">
+                <button type="button"
+                        class="message-tool-btn copy-btn"
+                        title="Copy message"
+                        aria-label="Copy message">
+                    <img src="/static/Images/copy1.webp"
+                         alt="Copy"
+                         class="copy-icon">
+                </button>
+            </div>
         </div>
     `;
+
+    const contentEl = bubble.querySelector(".message-content");
+    const copyBtn = bubble.querySelector(".copy-btn");
+    bindMessageCopyButton(copyBtn, contentEl);
+
     chatLog.appendChild(bubble);
     chatLog.scrollTop = chatLog.scrollHeight;
+    return bubble;
 }
-
 // Append a large heading-style bot message (used for welcome greetings)
 
 function renderMarkdown(text) {
     const raw = text == null ? "" : String(text);
+
     if (!raw) return "";
-    if (window.marked && window.DOMPurify) {
-        marked.setOptions({ gfm: true, breaks: true });
-        const html = marked.parse(raw);
-        return window.DOMPurify.sanitize(html);
-    }
-    return escapeHtml(raw);
+
+    let clean = raw;
+
+    // Remove Markdown headings
+    clean = clean.replace(/^#{1,6}\s*/gm, "");
+
+    // Remove bold and italic formatting
+    clean = clean.replace(/\*\*(.*?)\*\*/g, "$1");
+    clean = clean.replace(/__(.*?)__/g, "$1");
+    clean = clean.replace(/\*(.*?)\*/g, "$1");
+    clean = clean.replace(/_(.*?)_/g, "$1");
+
+    // Remove inline code formatting
+    clean = clean.replace(/`([^`]+)`/g, "$1");
+
+    // Convert Markdown links to text
+    clean = clean.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+
+    // Keep bullet points clean
+    clean = clean.replace(/^\s*[-*+]\s+/gm, "• ");
+
+    // Remove horizontal rules
+    clean = clean.replace(/^\s*([-*_]){3,}\s*$/gm, "");
+
+    return escapeHtml(clean.trim()).replace(/\n/g, "<br>");
 }
-function appendBotMarkdown(text) {
+
+function appendBotMarkdown(text, options = {}) {
     const bubble = document.createElement("div");
     bubble.className = "message bot-message";
+
+    const cleanText = text == null ? "" : String(text);
+
     bubble.innerHTML = `
-        <div class="message-content markdown-body">
-            ${renderMarkdown(text)}
+        <div class="message-wrap">
+            <div class="message-content markdown-body">
+                ${renderMarkdown(cleanText)}
+            </div>
+            <div class="message-tools" aria-label="Message actions">
+                <button type="button"
+                        class="message-tool-btn copy-btn"
+                        title="Copy message"
+                        aria-label="Copy message">
+                    <img src="/static/Images/copy1.webp"
+                         alt="Copy"
+                         class="copy-icon">
+                </button>
+            </div>
         </div>
     `;
+
+    const contentEl = bubble.querySelector(".message-content");
+    const copyBtn = bubble.querySelector(".copy-btn");
+    bindMessageCopyButton(copyBtn, contentEl);
+
     chatLog.appendChild(bubble);
     chatLog.scrollTop = chatLog.scrollHeight;
+
+    return bubble;
 }
 function showTyping() {
     const typing = document.createElement("div");
@@ -649,14 +722,6 @@ function askQuestion(question) {
 
             const userMessageId = data.user_message_id || null;
             const botMessageId = data.assistant_message_id || null;
-
-            const userBubble = chatLog.querySelector(".message.user-message:last-child");
-            if (userBubble) {
-                const copyBtn = userBubble.querySelector(".copy-btn");
-                if (copyBtn) {
-                    copyBtn.dataset.copy = question;
-                }
-            }
 
             if (botMessageId) {
                 const assistantBubble = chatLog.querySelector(".message.bot-message:last-child");
