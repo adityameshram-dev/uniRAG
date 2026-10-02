@@ -160,7 +160,12 @@ class RAGService:
         self.ollama_client = ollama_client
         self.reranker = reranker or RerankerPipeline(noop_reranker)
 
-    def answer(self, query: str, config: RAGConfig | None = None) -> dict[str, Any]:
+    def answer(
+        self,
+        query: str,
+        config: RAGConfig | None = None,
+        use_memory: bool = True,
+    ) -> dict[str, Any]:
         """
         Run the full RAG pipeline for a query.
 
@@ -170,12 +175,24 @@ class RAGService:
             The user's question.
         config : RAGConfig, optional
             Overrides for top_k, filters, model, etc.
+        use_memory : bool, optional
+            Whether to run RAG with Memory via the pipeline orchestrator (default True).
 
         Returns
         -------
         dict
             ``{"answer", "sources", "retrieved_chunks", "timings"}``
         """
+        if use_memory:
+            from apps.RAG.pipeline import run_rag_pipeline
+
+            return run_rag_pipeline(
+                query=query,
+                config=config,
+                rag_service=self,
+                use_memory=True,
+            )
+
         config = config or RAGConfig()
         timings: dict[str, float] = {}
 

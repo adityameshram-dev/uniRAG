@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 import logging
+from typing import Any
 
 from apps.RAG.preprocessing.cleaner.clean import clean_text
 from apps.RAG.preprocessing.metadata import generate_metadata
@@ -177,3 +180,214 @@ def _apply_chunk_payload(chunk_metadata, payload):
         chunk_metadata["chunk_text"] = payload
         chunk_metadata["page_start"] = None
         chunk_metadata["page_end"] = None
+
+
+# ---------------------------------------------------------------------------
+# Retrieval + Memory Orchestration Pipeline
+# ---------------------------------------------------------------------------
+
+
+def run_rag_pipeline(
+    query: str,
+    chat_id: int | str | None = None,
+    user_id: int | str | None = None,
+    config: Any | None = None,
+    top_k: int = 5,
+    rag_service: Any | None = None,
+    memory_manager: Any | None = None,
+    use_memory: bool = True,
+) -> dict[str, Any]:
+    """Main orchestrator for RAG with Memory.
+
+    Execution Flow:
+    1. User Query
+       ↓
+    2. Short-term + Long-term Memory
+       ↓
+    3. Context-aware Query
+       ↓
+    4. Existing RAG Retrieval / FAISS
+       ↓
+    5. Retrieved Documents + Relevant Memory
+       ↓
+    6. Existing LLM
+       ↓
+    7. Answer
+       ↓
+    8. Save Conversation + Important Memory
+
+    Args:
+        query: Raw user question.
+        chat_id: Active chat session ID.
+        user_id: Active user ID.
+        config: Optional RAGConfig object.
+        top_k: Maximum document chunks to retrieve.
+        rag_service: Optional RAGService instance.
+        memory_manager: Optional ConversationMemoryManager instance.
+        use_memory: Whether to enable memory features (default True).
+
+    Returns:
+        dict: Standard result dict containing:
+            ``{"answer", "sources", "document_sources", "retrieved_chunks", "search_query", ...}``
+    """
+    import time
+    from apps.RAG.memory import ConversationMemoryManager, get_memory_manager
+    from apps.RAG.retrieval.rag_service import (
+        RAGConfig,
+        RAGService,
+        NO_RESULT_MESSAGE,
+        is_no_answer,
+    )
+    from apps.RAG.retrieval.query_embedder import generate_query_embedding
+    from apps.RAG.retrieval.filters import apply_filters
+    from apps.RAG.retrieval.exceptions import EmptyIndexError
+
+    t0_total = time.perf_counter()
+    timings: dict[str, float] = {}
+
+    # 1. User Query & Configuration
+    if config is None:
+        config = RAGConfig(
+            top_k=top_k,
+            user_id=user_id,
+            chat_id=chat_id,
+        )
+    else:
+        if chat_id is not None and config.chat_id is None:
+            config.chat_id = chat_id
+        if user_id is not None and config.user_id is None:
+            config.user_id = user_id
+
+    if rag_service is None:
+        rag_service = RAGService()
+
+    # 2. Short-term + Long-term Memory & 3. Context-aware Query
+    mem_ctx: dict[str, Any] = {}
+    search_query = query
+    memory_prompt = ""
+
+    if use_memory:
+        t0_mem = time.perf_counter()
+        if memory_manager is None:
+            memory_manager = get_memory_manager()
+
+        mem_ctx = memory_manager.get_memory_context(
+            query=query,
+            user_id=config.user_id,
+            chat_id=config.chat_id,
+            ollama_client=rag_service.ollama_client,
+        )
+        search_query = mem_ctx.get("rewritten_query") or query
+        memory_prompt = mem_ctx.get("combined_memory_prompt") or ""
+        timings["memory"] = round(time.perf_counter() - t0_mem, 4)
+
+    # 4. Existing RAG Retrieval / FAISS
+    records: list[dict[str, Any]] = []
+    distances = None
+    indices = None
+
+    try:
+        # 4a. Embed search query (reuses existing SentenceTransformer)
+        t0_emb = time.perf_counter()
+        query_embedding = generate_query_embedding(search_query)
+        timings["embedding"] = round(time.perf_counter() - t0_emb, 4)
+
+        # 4b. Ensure FAISS loader has fresh data
+        rag_service.loader.ensure_fresh()
+
+        # 4c. Search FAISS index
+        t0_srch = time.perf_counter()
+        distances, indices = rag_service.searcher.search(
+            query_embedding,
+            config.top_k,
+            chat_id=config.chat_id,
+            user_id=config.user_id,
+        )
+        timings["search"] = round(time.perf_counter() - t0_srch, 4)
+
+        # 4d. Metadata retrieval
+        records = rag_service.metadata_retriever.retrieve(indices[0])
+
+        # 4e. Attach distance
+        for i, record in enumerate(records):
+            try:
+                record["_distance"] = float(distances[0][i])
+            except (IndexError, TypeError, ValueError):
+                record["_distance"] = None
+
+        # 4f. Metadata filtering
+        merged_filters: dict[str, Any] = dict(config.filters)
+        if config.user_id is not None:
+            merged_filters["user_id"] = config.user_id
+        if config.chat_id is not None:
+            merged_filters["chat_id"] = config.chat_id
+        records = apply_filters(records, merged_filters or None)
+
+        # 4g. Reranking
+        records = rag_service.reranker.rerank(records, search_query)
+
+    except EmptyIndexError:
+        # If there are no documents indexed, but we have memory, proceed with empty doc records.
+        # If there is also no memory, raise EmptyIndexError as standard RAG expects.
+        if not memory_prompt.strip():
+            raise
+        logger.info("EmptyIndexError encountered, but memory context exists; proceeding with memory-only context.")
+        records = []
+
+    # 5. Retrieved Documents + Relevant Memory Context
+    rag_service.context_builder.max_chars = config.max_context_chars
+    rag_service.context_builder.include_metadata = config.include_context_metadata
+    doc_context = rag_service.context_builder.build(records)
+
+    prompt = rag_service.prompt_builder.build(
+        question=query,
+        context=doc_context,
+        memory=memory_prompt,
+    )
+
+    # 6. Existing LLM
+    answer = rag_service._generate_answer(prompt, config)
+    timings["llm"] = round(rag_service._llm_elapsed, 4) if hasattr(rag_service, "_llm_elapsed") else 0.0
+
+    # 7. Answer validation
+    if is_no_answer(answer):
+        logger.info(
+            "LLM indicated no answer was found; returning safe no-result response with empty sources."
+        )
+        answer = NO_RESULT_MESSAGE
+        records = []
+
+    # 8. Save Conversation + Important Memory
+    if use_memory and memory_manager is not None:
+        try:
+            memory_manager.save_turn(
+                user_query=query,
+                assistant_response=answer,
+                user_id=config.user_id,
+                chat_id=config.chat_id,
+                llm_client=rag_service.ollama_client,
+            )
+        except Exception as exc:
+            logger.warning("Failed to save memory turn: %s", exc)
+
+    timings["total"] = round(time.perf_counter() - t0_total, 4)
+
+    # 9. Compose Result
+    result: dict[str, Any] = {
+        "answer": answer,
+        "sources": rag_service._build_sources(records),
+        "document_sources": rag_service._build_document_sources(records),
+        "retrieved_chunks": records,
+        "search_query": search_query,
+        "rewritten_query": search_query if search_query != query else None,
+        "memory_used": bool(memory_prompt.strip()),
+    }
+    if config.include_timings:
+        result["timings"] = timings
+
+    return result
+
+
+# Convenience alias for answering queries through the orchestrator
+answer_query = run_rag_pipeline
+

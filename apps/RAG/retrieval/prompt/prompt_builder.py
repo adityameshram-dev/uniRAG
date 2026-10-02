@@ -158,11 +158,21 @@ class PromptBuilder:
         self,
         question: str,
         context: str,
+        memory: str = "",
     ) -> str:
     
         sections: list[str] = [
             f"<system>\n{self.system_prompt}\n</system>",
         ]
+
+        if memory.strip():
+            sections.append(
+                f"<memory>\n"
+                f"The following is conversation history and relevant background memory.\n"
+                f"Use it alongside <context> to resolve follow-ups, references, and user preferences.\n\n"
+                f"{memory.strip()}\n"
+                f"</memory>"
+            )
 
         if context.strip():
             sections.append(f"<context>\n{context.strip()}\n</context>")
