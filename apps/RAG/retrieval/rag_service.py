@@ -121,7 +121,7 @@ class RAGConfig:
     top_k: int = 5
     max_context_chars: int = 4000
     include_context_metadata: bool = True
-    model: str = "qwen3:1.7b"
+    model: str = "gemma2:2b"
     ollama_base_url: str = "http://localhost:11434"
     ollama_timeout: int = 60
     user_id: int | None = None
@@ -452,7 +452,7 @@ def run_rag(
     Example
     -------
     >>> run_rag("What is the capital of France?",
-    ...         config=RAGConfig(top_k=5, model="qwen3:1.7b"))
+    ...         config=RAGConfig(top_k=5, model="gemma2:2b"))
     """
     if config is None:
         # Allow simple overrides like run_rag(q, top_k=3)
@@ -460,7 +460,7 @@ def run_rag(
         model = kwargs.pop("model", None)
         config = RAGConfig(
             top_k=int(top_k) if top_k else 5,
-            model=model or "qwen3:1.7b",
+            model=model or "gemma2:2b",
         )
     service = RAGService()
     return service.answer(query, config)
