@@ -18,6 +18,28 @@ from dotenv import load_dotenv
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# --------------------------------------------------
+# UniRAG Runtime Mode
+# --------------------------------------------------
+
+DESKTOP_MODE = os.getenv("UNIRAG_DESKTOP") == "1"
+
+if DESKTOP_MODE:
+    # User-writable application data
+    UNIRAG_DATA_DIR = Path(
+        os.getenv("LOCALAPPDATA", Path.home())
+    ) / "UniRAG"
+
+    UNIRAG_DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+    MEDIA_ROOT = UNIRAG_DATA_DIR / "data" / "uploads"
+    VECTORSTORE_DIR = UNIRAG_DATA_DIR / "data" / "vectorstore"
+    LOG_DIR = UNIRAG_DATA_DIR / "logs"
+
+    MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
+    VECTORSTORE_DIR.mkdir(parents=True, exist_ok=True)
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
@@ -79,16 +101,24 @@ WSGI_APPLICATION = 'uniRAG.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.mysql',
-        'NAME': 'uniRAG_DB',
-        'USER': 'root',
-        'PASSWORD': 'root@2026',
-        'HOST': 'localhost',
-        'PORT': '3306',
+if DESKTOP_MODE:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': UNIRAG_DATA_DIR / 'data' / 'unirag.db',
+        }
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.mysql',
+            'NAME': 'uniRAG_DB',
+            'USER': 'root',
+            'PASSWORD': os.getenv('MYSQL_PASSWORD'),
+            'HOST': 'localhost',
+            'PORT': '3306',
+        }
+    }
 # Password validation
 # https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
 
@@ -125,7 +155,7 @@ USE_TZ = True
 
 STATIC_URL = '/static/'
 MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+# MEDIA_ROOT = BASE_DIR / 'media'
 LOGIN_URL = 'login'
 
 STATIC_ROOT = BASE_DIR / 'staticfiles'

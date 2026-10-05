@@ -1,47 +1,43 @@
-
 import os
 import sys
 import time
 import socket
 import logging
-import subprocess
 import threading
 import urllib.request
 import urllib.error
 from pathlib import Path
 
 import webview
-
+from waitress import serve
+from threading import Thread
 
 # --------------------------------------------------
 # UniRAG Desktop Launcher
 # --------------------------------------------------
 
-import sys
-from pathlib import Path
-
 if getattr(sys, "frozen", False):
-    BASE_DIR = Path(sys.executable).resolve().parent.parent.parent
-else:
-    import sys
-from pathlib import Path
-
-if getattr(sys, "frozen", False):
-    BASE_DIR = Path(sys.executable).resolve().parent.parent.parent
+    BASE_DIR = Path(sys.executable).resolve().parent
 else:
     BASE_DIR = Path(__file__).resolve().parent
+
 HOST = "127.0.0.1"
-PORT = 8000
-APP_URL = f"http://{HOST}:{PORT}/"
 
 STARTUP_TIMEOUT = 60
 SHUTDOWN_TIMEOUT = 10
 
-LOG_DIR = BASE_DIR / "logs"
-LOG_DIR.mkdir(exist_ok=True)
+# --------------------------------------------------
+# User-writable logs
+# --------------------------------------------------
+
+LOCAL_APP_DATA = Path(
+    os.getenv("LOCALAPPDATA", Path.home())
+)
+
+LOG_DIR = LOCAL_APP_DATA / "UniRAG" / "logs"
+LOG_DIR.mkdir(parents=True, exist_ok=True)
 
 LOG_FILE = LOG_DIR / "desktop-launcher.log"
-SERVER_LOG_FILE = LOG_DIR / "django-server.log"
 
 logging.basicConfig(
     filename=str(LOG_FILE),
@@ -50,10 +46,14 @@ logging.basicConfig(
     encoding="utf-8",
 )
 
-server_process = None
-server_log_handle = None
+server_thread = None
+server_started = threading.Event()
 shutdown_lock = threading.Lock()
 shutdown_started = False
+
+# --------------------------------------------------
+# Logging
+# --------------------------------------------------
 
 
 def log(message):
@@ -61,164 +61,168 @@ def log(message):
     logging.info(message)
 
 
-def port_is_in_use():
-    """Check whether another process is already using our port."""
+# --------------------------------------------------
+# Find a free localhost port
+# --------------------------------------------------
+
+
+def find_free_port():
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.settimeout(1)
-        return sock.connect_ex((HOST, PORT)) == 0
+        sock.bind((HOST, 0))
+        return sock.getsockname()[1]
 
 
-def server_is_ready():
-    """Treat any HTTP response as proof that a server is responding."""
+# --------------------------------------------------
+# Server health check
+# --------------------------------------------------
+
+
+def server_is_ready(app_url):
     try:
         request = urllib.request.Request(
-            APP_URL,
+            app_url,
             headers={"User-Agent": "UniRAG-Desktop"},
         )
+
         with urllib.request.urlopen(request, timeout=2):
             return True
+
     except urllib.error.HTTPError:
-        # HTTP 400/403/404/500 still proves an HTTP server responded.
         return True
+
     except (urllib.error.URLError, TimeoutError, OSError):
         return False
 
 
-def start_django():
-    global server_process, server_log_handle
+# --------------------------------------------------
+# Start Waitress
+# --------------------------------------------------
 
-    manage_py = BASE_DIR / "manage.py"
 
-    if not manage_py.is_file():
-        raise FileNotFoundError(
-            f"manage.py not found in project folder: {BASE_DIR}"
-        )
+def start_server():
+    global server_thread
 
-    if port_is_in_use():
-        raise RuntimeError(
-            f"Port {PORT} is already in use.\n"
-            "Close the existing UniRAG server, then try again."
-        )
+    # Django must run in desktop mode.
+    os.environ["UNIRAG_DESKTOP"] = "1"
 
-    env = os.environ.copy()
-    env["PYTHONUNBUFFERED"] = "1"
-
-    # Keep Django's output in a file instead of an unread pipe.
-    server_log_handle = open(
-        SERVER_LOG_FILE,
-        "a",
-        encoding="utf-8",
+    # Django settings module
+    os.environ.setdefault(
+        "DJANGO_SETTINGS_MODULE",
+        "uniRAG.settings",
     )
 
-    command = [
-        sys.executable,
-        str(manage_py),
-        "runserver",
-        "--noreload",
-        f"{HOST}:{PORT}",
-    ]
+    import django
 
-    log("Starting Django server...")
+    django.setup()
 
-    creation_flags = 0
-    if os.name == "nt":
-        creation_flags = subprocess.CREATE_NO_WINDOW
+    from uniRAG.wsgi import application
 
-    try:
-        server_process = subprocess.Popen(
-            command,
-            cwd=str(BASE_DIR),
-            env=env,
-            stdout=server_log_handle,
-            stderr=subprocess.STDOUT,
-            creationflags=creation_flags,
-        )
-    except Exception:
-        server_log_handle.close()
-        server_log_handle = None
-        raise
+    port = find_free_port()
+
+    app_url = f"http://{HOST}:{port}/"
+
+    log("Starting UniRAG server...")
+    log(f"Server URL: {app_url}")
+    log("Server: Waitress")
+
+    def run_waitress():
+        try:
+            server_started.set()
+
+            serve(
+                application,
+                host=HOST,
+                port=port,
+                threads=4,
+            )
+
+        except Exception:
+            logging.exception("Waitress server failed.")
+
+    server_thread = Thread(
+        target=run_waitress,
+        daemon=True,
+    )
+
+    server_thread.start()
 
     deadline = time.monotonic() + STARTUP_TIMEOUT
 
     while time.monotonic() < deadline:
-        if server_process.poll() is not None:
-            raise RuntimeError(
-                "Django exited during startup. "
-                f"Check {SERVER_LOG_FILE}"
-            )
 
-        if server_is_ready():
-            log(f"Django is ready at {APP_URL}")
-            return
+        if server_is_ready(app_url):
+            log(f"UniRAG is ready at {app_url}")
+            return app_url
 
         time.sleep(0.5)
 
     raise TimeoutError(
-        "Django did not become ready in time. "
-        f"Check {SERVER_LOG_FILE}"
+        "UniRAG server did not become ready in time."
     )
 
 
-def stop_django():
-    """Stop only the process started by this launcher."""
-    global server_process, server_log_handle
+# --------------------------------------------------
+# Shutdown
+# --------------------------------------------------
+
+
+def stop_server():
+    global shutdown_started
 
     with shutdown_lock:
-        process = server_process
-        server_process = None
 
-        if process is not None and process.poll() is None:
-            log("Stopping Django server...")
+        if shutdown_started:
+            return
 
-            try:
-                process.terminate()
-                process.wait(timeout=SHUTDOWN_TIMEOUT)
-            except subprocess.TimeoutExpired:
-                log("Django did not stop in time; forcing shutdown.")
-                process.kill()
-                process.wait(timeout=5)
-            except OSError:
-                logging.exception("Error while stopping Django")
-
-        if server_log_handle is not None:
-            try:
-                server_log_handle.close()
-            except OSError:
-                logging.exception("Error closing Django log")
-            server_log_handle = None
+        shutdown_started = True
 
         log("Launcher cleanup finished.")
 
 
+# --------------------------------------------------
+# Main
+# --------------------------------------------------
+
+
 def main():
+
     try:
-        start_django()
+
+        app_url = start_server()
 
         window = webview.create_window(
             title="UniRAG",
-            url=APP_URL,
+            url=app_url,
             width=1280,
             height=820,
             min_size=(900, 600),
             text_select=True,
         )
 
-        window.events.closed += lambda *args: stop_django()
+        window.events.closed += lambda *args: stop_server()
 
         log("Opening UniRAG desktop window...")
-        webview.start(private_mode=False)
+
+        webview.start(
+            private_mode=False
+        )
 
     except Exception:
-        logging.exception("UniRAG startup failed")
+
+        logging.exception(
+            "UniRAG startup failed"
+        )
+
         print("\nUniRAG could not start.")
-        print(f"Read the logs here:\n{LOG_FILE}")
-        print(f"Django logs:\n{SERVER_LOG_FILE}")
+        print(
+            f"Read the log here:\n{LOG_FILE}"
+        )
 
         if sys.stdin and sys.stdin.isatty():
             input("\nPress Enter to exit...")
 
     finally:
-        stop_django()
+        stop_server()
 
 
 if __name__ == "__main__":
