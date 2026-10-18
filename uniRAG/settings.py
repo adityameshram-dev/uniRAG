@@ -1,3 +1,4 @@
+
 """
 Django settings for uniRAG project.
 
@@ -15,6 +16,9 @@ from pathlib import Path
 import os
 from dotenv import load_dotenv
 
+# Load environment variables from .env
+load_dotenv()
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -27,7 +31,7 @@ DESKTOP_MODE = os.getenv("UNIRAG_DESKTOP") == "1"
 if DESKTOP_MODE:
     # User-writable application data
     UNIRAG_DATA_DIR = Path(
-        os.getenv("LOCALAPPDATA", Path.home())
+        os.getenv("LOCALAPPDATA", str(Path.home()))
     ) / "UniRAG"
 
     UNIRAG_DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -98,10 +102,12 @@ TEMPLATES = [
 WSGI_APPLICATION = 'uniRAG.wsgi.application'
 
 
-# Database
-# https://docs.djangoproject.com/en/6.0/ref/settings/#databases
+# --------------------------------------------------
+# Database Configuration
+# --------------------------------------------------
 
 if DESKTOP_MODE:
+    # Desktop application uses SQLite
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
@@ -109,18 +115,20 @@ if DESKTOP_MODE:
         }
     }
 else:
+    # Normal development mode uses MySQL
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.mysql',
             'NAME': 'uniRAG_DB',
             'USER': 'root',
-            'PASSWORD': os.getenv('MYSQL_PASSWORD'),
+            'PASSWORD': 'root2026',
             'HOST': 'localhost',
             'PORT': '3306',
         }
     }
+
+
 # Password validation
-# https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
 
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -139,7 +147,6 @@ AUTH_PASSWORD_VALIDATORS = [
 
 
 # Internationalization
-# https://docs.djangoproject.com/en/6.0/topics/i18n/
 
 LANGUAGE_CODE = 'en-us'
 
@@ -151,11 +158,15 @@ USE_TZ = True
 
 
 # Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/6.0/howto/static-files/
 
 STATIC_URL = '/static/'
 MEDIA_URL = '/media/'
-# MEDIA_ROOT = BASE_DIR / 'media'
+
+# MEDIA_ROOT is configured above for desktop mode.
+# For normal development mode, use the project media directory.
+if not DESKTOP_MODE:
+    MEDIA_ROOT = BASE_DIR / 'media'
+
 LOGIN_URL = 'login'
 
 STATIC_ROOT = BASE_DIR / 'staticfiles'
@@ -166,10 +177,16 @@ STATICFILES_DIRS = [
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+
+# Session Configuration
+
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 30
 SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 
-load_dotenv()
+
+# --------------------------------------------------
+# Email Configuration
+# --------------------------------------------------
 
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 

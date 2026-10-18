@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = "http://localhost:11434"
 DEFAULT_MODEL = "gemma2:2b"
-DEFAULT_TIMEOUT = 180  # seconds
+DEFAULT_TIMEOUT = 300  # seconds
 
 class OllamaClient:
 

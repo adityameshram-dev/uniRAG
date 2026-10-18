@@ -33,3 +33,17 @@ Thumbs.db
 
 # Vector Store
 apps/RAG/vectorstore_data/
+
+# PyInstaller
+/build/
+/dist/
+*.spec
+
+# Python environment
+.venv/
+__pycache__/
+*.py[cod]
+
+# Secrets
+.env
+test_multilingual.py

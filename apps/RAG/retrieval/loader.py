@@ -5,6 +5,7 @@ import logging
 import os
 from typing import Any
 
+from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
 from apps.RAG.vectorstore.faiss_store import FAISSStore
 from apps.RAG.retrieval.exceptions import (
     DimensionMismatchError,
@@ -28,7 +29,7 @@ class IndexLoader:
         self,
         index_path: str = DEFAULT_INDEX_PATH,
         metadata_path: str = DEFAULT_METADATA_PATH,
-        dimension: int = 384,
+        dimension: int = EMBEDDING_DIMENSION,
     ) -> None:
         self.index_path = index_path
         self.metadata_path = metadata_path
@@ -189,7 +190,7 @@ class IndexLoader:
 def get_index_loader(
     index_path: str = DEFAULT_INDEX_PATH,
     metadata_path: str = DEFAULT_METADATA_PATH,
-    dimension: int = 384,
+    dimension: int = EMBEDDING_DIMENSION,
 ) -> IndexLoader:
 
     if IndexLoader._instance is None:

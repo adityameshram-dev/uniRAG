@@ -476,19 +476,19 @@ function autoResizeChatInput() {
 }
 
 
-chatInput.addEventListener("input", function () {
-    if (chatInput.value.trim() === "") {
-        sendBtn.disabled = true;
-        sendBtn.classList.remove("active");
-    } else {
-        sendBtn.disabled = false;
-        sendBtn.classList.add("active");
-    }
+function updateSendButtonState() {
+    const hasText = chatInput.value.trim() !== "";
+    const disabled = state.isProcessing || !hasText;
+    sendBtn.disabled = disabled;
+    sendBtn.classList.toggle("active", !disabled);
+}
 
+chatInput.addEventListener("input", function () {
+    updateSendButtonState();
     autoResizeChatInput();
 });
 
-sendBtn.disabled = true;
+updateSendButtonState();
 
 function appendUserMessage(message, options = {}) {
     const bubble = document.createElement("div");
@@ -590,30 +590,17 @@ function renderMarkdown(text) {
 
     if (!raw) return "";
 
-    let clean = raw;
+    if (typeof marked !== "undefined") {
+        const html = marked.parse(raw, {
+            breaks: true,
+            gfm: true,
+            headerIds: false,
+            mangle: false,
+        });
+        return typeof DOMPurify !== "undefined" ? DOMPurify.sanitize(html) : html;
+    }
 
-    // Remove Markdown headings
-    clean = clean.replace(/^#{1,6}\s*/gm, "");
-
-    // Remove bold and italic formatting
-    clean = clean.replace(/\*\*(.*?)\*\*/g, "$1");
-    clean = clean.replace(/__(.*?)__/g, "$1");
-    clean = clean.replace(/\*(.*?)\*/g, "$1");
-    clean = clean.replace(/_(.*?)_/g, "$1");
-
-    // Remove inline code formatting
-    clean = clean.replace(/`([^`]+)`/g, "$1");
-
-    // Convert Markdown links to text
-    clean = clean.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
-
-    // Keep bullet points clean
-    clean = clean.replace(/^\s*[-*+]\s+/gm, "• ");
-
-    // Remove horizontal rules
-    clean = clean.replace(/^\s*([-*_]){3,}\s*$/gm, "");
-
-    return escapeHtml(clean.trim()).replace(/\n/g, "<br>");
+    return escapeHtml(raw).replace(/\n/g, "<br>");
 }
 
 function appendBotMarkdown(text, options = {}) {
@@ -673,7 +660,10 @@ chatInput.addEventListener("keydown", function (event) {
     if (event.key === "Enter") {
 
         // Shift + Enter → new line
-        if (event.shiftKey) {
+        if (event.shiftKey || state.isProcessing) {
+            if (state.isProcessing) {
+                event.preventDefault();
+            }
             return;
         }
 
@@ -687,7 +677,7 @@ function askQuestion(question) {
     if (state.isProcessing) return;
     if (!question.trim()) return;
     state.isProcessing = true;
-    chatInput.disabled = true;
+    updateSendButtonState();
     appendUserMessage(question);
     showTyping();
 
@@ -730,7 +720,7 @@ function askQuestion(question) {
                 }
             }
 
-            appendBotMarkdown(`## Answer\n\n${data.answer || "No answer."}`);
+            appendBotMarkdown(data.answer || "No answer.");
 
             // Render the retrieved source documents into the right Sources panel.
             // Prefer the grouped (document-level) payload; fall back to the
@@ -749,7 +739,7 @@ function askQuestion(question) {
         })
         .finally(() => {
             state.isProcessing = false;
-            chatInput.disabled = false;
+            updateSendButtonState();
             chatInput.focus();
         });
 }
@@ -1123,6 +1113,8 @@ document.querySelectorAll(".tab").forEach(function (tab) {
 chatForm.addEventListener("submit", function (e) {
     e.preventDefault();
 
+    if (state.isProcessing) return;
+
     const question = chatInput.value;
 
     if (!question.trim()) return;
@@ -1134,8 +1126,7 @@ chatForm.addEventListener("submit", function (e) {
     chatInput.scrollTop = 0;
     chatInput.closest(".chat-input-box").classList.remove("multiline");
 
-    sendBtn.disabled = true;
-    sendBtn.classList.remove("active");
+    updateSendButtonState();
 });
 
 const profileAvatar = document.getElementById("profileAvatar");

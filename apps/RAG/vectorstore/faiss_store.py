@@ -1,8 +1,10 @@
 import os
 import faiss
 
+from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+
 class FAISSStore():
-    def __init__(self,dimesion=384):
+    def __init__(self,dimesion=EMBEDDING_DIMENSION):
 
         self.store_path = "apps/RAG/vectorstore_data"
         self.index_path = os.path.join(self.store_path, "index.faiss")

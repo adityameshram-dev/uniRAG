@@ -85,6 +85,15 @@ _NO_ANSWER_PHRASES = (
     "cannot answer this question",
     "i cannot answer",
     "i don't have enough information",
+    # Hindi not-found variants (safety net)
+    "अपलोड किए गए दस्तावेज़ों में संबंधित सामग्री नहीं मिल",
+    "दस्तावेज़ में यह जानकारी उपलब्ध नहीं",
+    "दस्तावेज़ में उत्तर नहीं मिल",
+    "संबंधित जानकारी नहीं मिल",
+    # Marathi not-found variants (safety net)
+    "अपलोड केलेल्या दस्तऐवजांमध्ये संबंधित माहिती",
+    "दस्तऐवजात उत्तर सापडले नाही",
+    "संबंधित माहिती सापडली नाही",
 )
 
 
