@@ -49,3 +49,33 @@ class ChatMessageEditTests(TestCase):
 
         self.message.refresh_from_db()
         self.assertEqual(self.message.content, "Updated message")
+
+
+class ChatTitleGenerationTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="titleuser", email="titleuser@example.com", password="secret123")
+
+    def test_generate_title_from_first_user_message(self):
+        self.assertEqual(Chat.generate_title_from_message("What is CSS?"), "CSS")
+        self.assertEqual(Chat.generate_title_from_message("What is AI?"), "AI")
+        self.assertEqual(Chat.generate_title_from_message("Explain Django"), "Django")
+        self.assertEqual(
+            Chat.generate_title_from_message(
+                "Can you explain how retrieval augmented generation works and how documents are retrieved from the vector database?"
+            ),
+            "Retrieval Augmented Generation",
+        )
+
+    def test_chat_title_persists_from_first_user_message(self):
+        chat = Chat.objects.create(user=self.user, title="New Chat")
+        ChatMessage.objects.create(chat=chat, role="user", content="What is CSS?")
+
+        chat.refresh_from_db()
+        self.assertEqual(chat.title, "New Chat")
+
+        updated = chat.refresh_title_from_first_user_message()
+        self.assertTrue(updated)
+        self.assertEqual(chat.title, "CSS")
+
+        chat.refresh_from_db()
+        self.assertEqual(chat.title, "CSS")

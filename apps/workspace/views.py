@@ -301,6 +301,8 @@ def chat(request):
                 id=chat_id,
                 user=request.user,
             )
+            if current_chat.title.strip().lower() == "new chat":
+                current_chat.refresh_title_from_first_user_message()
         except Chat.DoesNotExist:
             return JsonResponse(
                 {"success": False, "error": "Chat not found."},
@@ -309,7 +311,7 @@ def chat(request):
     else:
         current_chat = Chat.objects.create(
             user=request.user,
-            title=question[:255],
+            title=Chat.generate_title_from_message(question),
         )
         
     try:
@@ -419,6 +421,9 @@ def chat(request):
             content=question,
         )
         user_message_id = user_message.id
+
+        if current_chat.title.strip().lower() == "new chat":
+            current_chat.refresh_title_from_first_user_message()
 
         # Save AI's answer
         assistant_message = ChatMessage.objects.create(
@@ -723,6 +728,9 @@ def get_history(request):
     chats = Chat.objects.filter(user=request.user).order_by("-updated_at")
 
     for chat_obj in chats:
+        if chat_obj.title.strip().lower() == "new chat":
+            chat_obj.refresh_title_from_first_user_message()
+
         history.append(
             {
                 "type": "chat",
@@ -918,6 +926,9 @@ def get_chat_conversation(request, chat_id):
         chat_obj = Chat.objects.prefetch_related("messages").get(id=chat_id, user=request.user)
     except Chat.DoesNotExist:
         return JsonResponse({"success": False, "error": "Chat not found."}, status=404)
+
+    if chat_obj.title.strip().lower() == "new chat":
+        chat_obj.refresh_title_from_first_user_message()
 
     messages = [
         {
