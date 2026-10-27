@@ -1,8 +1,14 @@
+import io
+import json
+import socket
+import urllib.error
 import shutil
 import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import faiss
+import numpy as np
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
@@ -12,6 +18,18 @@ from apps.RAG.memory.memory_retriever import MemoryRetriever
 from apps.RAG.memory.conversation import QueryRewriter, ConversationMemoryManager
 from apps.RAG.pipeline import run_rag_pipeline, answer_query
 from apps.RAG.retrieval.rag_service import RAGConfig, RAGService
+from apps.RAG.retrieval.exceptions import (
+    EmptyIndexError,
+    EmbeddingModelMismatchError,
+    LLMConnectionError,
+    LLMResponseError,
+    LLMTimeoutError,
+)
+from apps.RAG.retrieval.llm.ollama_client import OllamaClient
+from apps.RAG.retrieval.prompt.prompt_builder import PromptBuilder
+from apps.RAG.preprocessing.metadata import get_language
+from apps.RAG.retrieval.search import SimilaritySearcher
+from apps.RAG.vectorstore.faiss_store import FAISSStore
 from apps.workspace.models import Chat, ChatMessage
 
 User = get_user_model()
@@ -115,15 +133,28 @@ class QueryRewriterTests(TestCase):
     def test_heuristic_rewrite(self):
         history = "User: What is Transformer architecture?\nAssistant: It is a deep learning model based on attention."
         query = "What are its types?"
-        rewritten = self.rewriter.rewrite(query, formatted_history=history)
+        client = MagicMock()
+        client.generate.return_value = query
+        rewriter = QueryRewriter(ollama_client=client)
+        rewritten = rewriter.rewrite(query, formatted_history=history)
         self.assertIn("Transformer architecture", rewritten)
         self.assertIn("types", rewritten)
+        client.generate.assert_called_once()
 
     def test_standalone_query_unmodified(self):
         history = "User: What is Machine Learning?\nAssistant: Machine learning is..."
         query = "What is Deep Learning?"
+        client = MagicMock()
+        self.rewriter.ollama_client = client
         rewritten = self.rewriter.rewrite(query, formatted_history=history)
         self.assertEqual(rewritten, query)
+        client.generate.assert_not_called()
+
+    def test_short_standalone_concept_question_does_not_trigger_rewrite(self):
+        self.assertFalse(self.rewriter.is_follow_up("What is Machine Learning?"))
+        self.assertFalse(self.rewriter.is_follow_up("What is the content?"))
+        self.assertTrue(self.rewriter.is_follow_up("Why?"))
+        self.assertTrue(self.rewriter.is_follow_up("types?"))
 
 
 class MemoryRetrieverTests(TestCase):
@@ -192,7 +223,8 @@ class RAGPipelineIntegrationTests(TestCase):
         self.assertTrue(len(result["sources"]) >= 1)
         self.assertIn("retrieved_chunks", result)
 
-    def test_multi_turn_rag_with_memory_and_follow_up(self):
+    @patch.object(QueryRewriter, "_rewrite_with_llm", return_value=None)
+    def test_multi_turn_rag_with_memory_and_follow_up(self, rewrite_with_llm):
         mock_service = RAGService()
         mock_service._generate_answer = MagicMock(
             side_effect=[
@@ -239,6 +271,7 @@ class RAGPipelineIntegrationTests(TestCase):
         self.assertIn("Transformer architecture", res2["rewritten_query"])
         self.assertIn("types", res2["rewritten_query"].lower())
         self.assertTrue(res2["memory_used"])
+        rewrite_with_llm.assert_called_once()
 
     def test_rag_service_delegates_to_pipeline_by_default(self):
         mock_service = RAGService()
@@ -263,3 +296,352 @@ class RAGPipelineIntegrationTests(TestCase):
 
         self.assertEqual(result["answer"], "Answer from memory RAG.")
         self.assertIn("search_query", result)
+
+
+class _FakeHTTPResponse:
+    def __init__(self, body):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        if isinstance(self.body, Exception):
+            raise self.body
+        return self.body
+
+
+class OllamaClientTests(TestCase):
+    @patch("apps.RAG.retrieval.llm.ollama_client.urllib.request.urlopen")
+    def test_generation_options_and_think_are_sent(self, urlopen):
+        urlopen.return_value = _FakeHTTPResponse(
+            b'{"response":"The meeting is Monday."}'
+        )
+
+        answer = OllamaClient().generate(
+            "question",
+            think=False,
+            temperature=0.2,
+            num_predict=48,
+        )
+
+        request = urlopen.call_args.args[0]
+        payload = json.loads(request.data)
+        self.assertEqual(answer, "The meeting is Monday.")
+        self.assertIs(payload["think"], False)
+        self.assertEqual(payload["options"]["temperature"], 0.2)
+        self.assertEqual(payload["options"]["num_predict"], 48)
+
+    @patch("apps.RAG.retrieval.llm.ollama_client.urllib.request.urlopen")
+    def test_per_request_timeout_overrides_client_default(self, urlopen):
+        urlopen.return_value = _FakeHTTPResponse(b'{"response":"Answer"}')
+
+        OllamaClient(timeout=180).generate("question", request_timeout=15)
+
+        self.assertEqual(urlopen.call_args.kwargs["timeout"], 15)
+
+    @patch("apps.RAG.retrieval.llm.ollama_client.urllib.request.urlopen")
+    def test_connection_failure_is_classified(self, urlopen):
+        urlopen.side_effect = urllib.error.URLError(
+            ConnectionRefusedError("connection refused")
+        )
+        with self.assertRaises(LLMConnectionError):
+            OllamaClient().generate("question")
+
+    @patch("apps.RAG.retrieval.llm.ollama_client.urllib.request.urlopen")
+    def test_read_timeout_is_classified(self, urlopen):
+        urlopen.return_value = _FakeHTTPResponse(socket.timeout("read timed out"))
+        with self.assertRaises(LLMTimeoutError):
+            OllamaClient(timeout=3).generate("question")
+
+    @patch("apps.RAG.retrieval.llm.ollama_client.urllib.request.urlopen")
+    def test_http_api_error_is_not_reported_as_connection_failure(self, urlopen):
+        urlopen.side_effect = urllib.error.HTTPError(
+            "http://localhost:11434/api/generate",
+            404,
+            "Not Found",
+            {},
+            io.BytesIO(b'{"error":"model not found"}'),
+        )
+        with self.assertRaisesRegex(LLMResponseError, "model not found"):
+            OllamaClient().generate("question")
+
+    def test_malformed_empty_and_unexpected_responses_are_rejected(self):
+        for body in ("not json", "{}", '{"response":"  "}', "[]"):
+            with self.subTest(body=body), self.assertRaises(LLMResponseError):
+                OllamaClient._parse_response(body)
+
+
+class MultilingualRAGRegressionTests(TestCase):
+    def test_metadata_detection_does_not_mark_marathi_as_english(self):
+        marathi = "मराठी भाषा सुंदर आहे आणि येथे काय आहे. हे उदाहरण मराठीमध्ये आहे."
+        self.assertEqual(get_language(None, marathi), "marathi")
+
+    def test_metadata_detection_handles_hindi_and_english(self):
+        hindi = "यह हिंदी भाषा है और इसका उपयोग भारत में होता है। यह एक उदाहरण है।"
+        english = "This document contains a sufficiently long English sentence."
+        self.assertEqual(get_language(None, hindi), "hindi")
+        self.assertEqual(get_language(None, english), "english")
+
+    def test_mixed_latin_and_short_marathi_text_is_not_marked_english(self):
+        text = (
+            "मराठी आहे. This is supporting Latin text used for a filename "
+            "and heading."
+        )
+        self.assertEqual(get_language(None, text), "marathi")
+
+    def test_indic_follow_up_is_not_rewritten_with_english_pronoun_rules(self):
+        rewriter = QueryRewriter()
+        question = "इसके प्रकार क्या हैं?"
+        self.assertTrue(rewriter.is_follow_up(question))
+        rewritten = rewriter._heuristic_rewrite(
+            question,
+            "User: What is Transformer architecture?\n"
+            "Assistant: A neural network architecture.",
+        )
+        self.assertIn(question.rstrip("?"), rewritten)
+        self.assertIn("Transformer architecture", rewritten)
+
+    def test_rewrite_failure_falls_back_without_changing_latest_language(self):
+        client = MagicMock()
+        client.generate.side_effect = TimeoutError("rewrite timeout")
+        rewriter = QueryRewriter(ollama_client=client)
+        question = "इसके प्रकार क्या हैं?"
+
+        rewritten = rewriter.rewrite(
+            question,
+            formatted_history="User: What is Transformer architecture?",
+        )
+
+        self.assertIn(question.rstrip("?"), rewritten)
+        self.assertIn("Transformer architecture", rewritten)
+
+    def test_rewrite_preserves_names_numbers_and_writing_script(self):
+        query = "What did Rahul say about it in 2024?"
+        self.assertTrue(
+            QueryRewriter._preserves_query_markers(
+                query,
+                "What did Rahul say about the topic in 2024?",
+            )
+        )
+        self.assertFalse(
+            QueryRewriter._preserves_query_markers(
+                query,
+                "What did Amit say about it in 2025?",
+            )
+        )
+        self.assertFalse(
+            QueryRewriter._preserves_query_markers(
+                "Iske types kya hain?",
+                "इसके प्रकार क्या हैं?",
+            )
+        )
+
+    def test_injected_rewrite_client_uses_short_rewrite_timeout(self):
+        client = MagicMock()
+        client.generate.return_value = "What are Transformer architecture types?"
+        rewriter = QueryRewriter(ollama_client=client)
+
+        rewritten = rewriter._rewrite_with_llm(
+            query="What are its types?",
+            history="User: What is Transformer architecture?",
+            model="qwen3:1.7b",
+            base_url="http://localhost:11434",
+            timeout=7,
+        )
+
+        self.assertEqual(rewritten, "What are Transformer architecture types?")
+        self.assertEqual(
+            client.generate.call_args.kwargs["request_timeout"],
+            7,
+        )
+
+    def test_prompt_keeps_latest_original_question_and_limits_memory(self):
+        question = "बैठक कधी आहे?"
+        prompt = PromptBuilder().build(
+            question,
+            "The meeting is on Monday.",
+            memory="A previous answer mentioned Tuesday.",
+        )
+        self.assertIn(question, prompt)
+        self.assertIn("not as factual evidence", prompt)
+        self.assertIn("Use only <context> for factual claims", prompt)
+        self.assertIn("same Hindi or Marathi language", prompt)
+
+        romanized_prompt = PromptBuilder().build(
+            "Aavedan ki aakhri tareekh kya hai?",
+            "The application deadline is 15 August 2025.",
+        )
+        self.assertIn("Romanized Hindi", romanized_prompt)
+
+    @patch(
+        "apps.RAG.retrieval.query_embedder.generate_query_embedding",
+        return_value=[0.0] * 1024,
+    )
+    def test_no_document_evidence_returns_exact_fallback_without_llm(self, _embed):
+        service = RAGService()
+        service.loader.ensure_fresh = MagicMock()
+        service.searcher.search = MagicMock(
+            side_effect=EmptyIndexError("empty")
+        )
+        service._generate_answer = MagicMock()
+        memory_manager = MagicMock()
+        memory_manager.get_memory_context.return_value = {
+            "rewritten_query": "rewritten",
+            "combined_memory_prompt": "Previous conversation has a possible answer.",
+        }
+
+        result = run_rag_pipeline(
+            query="What date is it?",
+            config=RAGConfig(),
+            rag_service=service,
+            memory_manager=memory_manager,
+        )
+
+        self.assertEqual(
+            result["answer"],
+            "I can't find related content in the uploaded documents.",
+        )
+        self.assertEqual(result["sources"], [])
+        service._generate_answer.assert_not_called()
+
+    def test_rag_generation_receives_configured_options(self):
+        client = MagicMock()
+        client.generate.return_value = "Answer"
+        service = RAGService(ollama_client=client)
+        config = RAGConfig(
+            ollama_think=False,
+            ollama_temperature=0.1,
+            ollama_num_predict=128,
+        )
+
+        service._generate_answer("prompt", config)
+
+        client.generate.assert_called_once_with(
+            "prompt",
+            think=False,
+            request_timeout=180,
+            temperature=0.1,
+            num_predict=128,
+        )
+
+    def test_faiss_manifest_rejects_unknown_or_different_embedding_identity(self):
+        with tempfile.TemporaryDirectory() as store_path:
+            store = FAISSStore(store_path=store_path)
+            store.validate_identity()
+
+            with open(store.manifest_path, "w", encoding="utf-8") as file:
+                json.dump(
+                    {
+                        "embedding_model": "different/model",
+                        "dimension": 1024,
+                        "normalized": False,
+                    },
+                    file,
+                )
+            with self.assertRaises(EmbeddingModelMismatchError):
+                store.validate_identity()
+
+    def test_faiss_search_enforces_chat_and_user_isolation(self):
+        index = faiss.IndexFlatL2(2)
+        index.add(
+            np.asarray(
+                [[1.0, 0.0], [0.0, 1.0]],
+                dtype=np.float32,
+            )
+        )
+        metadata = {
+            "0": {"chat_id": 10, "user_id": 1},
+            "1": {"chat_id": 20, "user_id": 2},
+        }
+        loader = MagicMock()
+        loader.get_index.return_value = index
+        loader.get_metadata.return_value = metadata
+        loader.validate_query_dimension.side_effect = lambda dim: (
+            None if dim == 2 else self.fail("unexpected query dimension")
+        )
+        searcher = SimilaritySearcher(loader=loader)
+
+        _, user_one_ids = searcher.search(
+            np.asarray([1.0, 0.0], dtype=np.float32),
+            top_k=3,
+            chat_id=10,
+            user_id=1,
+        )
+        _, user_two_ids = searcher.search(
+            np.asarray([1.0, 0.0], dtype=np.float32),
+            top_k=3,
+            chat_id=20,
+            user_id=2,
+        )
+
+        self.assertEqual(list(user_one_ids[0]), [0])
+        self.assertEqual(list(user_two_ids[0]), [1])
+        with self.assertRaises(EmptyIndexError):
+            searcher.search(
+                np.asarray([1.0, 0.0], dtype=np.float32),
+                top_k=3,
+                chat_id=10,
+                user_id=2,
+            )
+
+    def test_explicit_rebuild_preserves_backups_and_reembeds_metadata_chunks(self):
+        import migrate_embeddings
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+
+        class FakeEmbeddingModel:
+            @staticmethod
+            def get_embedding_dimension():
+                return EMBEDDING_DIMENSION
+
+            @staticmethod
+            def encode(texts, **kwargs):
+                self.assertFalse(kwargs["normalize_embeddings"])
+                return np.ones(
+                    (len(texts), EMBEDDING_DIMENSION),
+                    dtype=np.float32,
+                )
+
+        with tempfile.TemporaryDirectory() as directory:
+            store_path = Path(directory)
+            index_path = store_path / "index.faiss"
+            metadata_path = store_path / "metadata.json"
+            manifest_path = store_path / "index_manifest.json"
+            original_index = faiss.IndexFlatL2(EMBEDDING_DIMENSION)
+            original_index.add(
+                np.zeros((2, EMBEDDING_DIMENSION), dtype=np.float32)
+            )
+            faiss.write_index(original_index, str(index_path))
+            metadata = {
+                "0": {"chunk_text": "First stored chunk"},
+                "1": {"chunk_text": "Second stored chunk"},
+            }
+            metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+
+            with (
+                patch.object(migrate_embeddings, "STORE_PATH", store_path),
+                patch.object(migrate_embeddings, "INDEX_PATH", index_path),
+                patch.object(migrate_embeddings, "METADATA_PATH", metadata_path),
+                patch.object(migrate_embeddings, "MANIFEST_PATH", manifest_path),
+                patch.object(
+                    migrate_embeddings,
+                    "get_embedding_model",
+                    return_value=FakeEmbeddingModel(),
+                ),
+            ):
+                migrate_embeddings._rebuild_existing_index()
+
+            rebuilt = faiss.read_index(str(index_path))
+            self.assertEqual(rebuilt.ntotal, 2)
+            self.assertEqual(json.loads(metadata_path.read_text(encoding="utf-8")), metadata)
+            self.assertTrue(list(store_path.glob("index.faiss.backup-*")))
+            self.assertTrue(list(store_path.glob("metadata.json.backup-*")))
+            self.assertEqual(
+                json.loads(manifest_path.read_text(encoding="utf-8"))[
+                    "embedding_model"
+                ],
+                "BAAI/bge-m3",
+            )

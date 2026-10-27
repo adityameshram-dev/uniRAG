@@ -1,8 +1,44 @@
 from __future__ import annotations
 
 import logging
+import re
 
 logger = logging.getLogger(__name__)
+
+_ROMANIZED_HINDI_MARKERS = {
+    "hai", "hain", "kya", "kyun", "kaise", "ka", "ke", "ki", "mein",
+    "me", "nahi", "nahin", "aur", "tha", "thi", "the", "aap", "iska",
+    "iski", "iske", "uska", "uski", "uske",
+}
+_ROMANIZED_MARATHI_MARKERS = {
+    "aahe", "ahet", "ahe", "kay", "kaay", "kadhi", "kase", "kasa",
+    "kashi", "nahi", "nahī", "aani", "madhe", "sathi", "tyacha",
+    "tyachi", "tyache", "yacha", "yachi", "yache",
+}
+
+
+def _answer_language_hint(question: str) -> str | None:
+    if re.search(r"[\u0900-\u097f]", question):
+        return (
+            "The latest question is written in Devanagari. Answer in the same "
+            "Hindi or Marathi language and script used by that question."
+        )
+
+    words = set(re.findall(r"[a-z]+", question.casefold()))
+    marathi_matches = len(words & _ROMANIZED_MARATHI_MARKERS)
+    hindi_matches = len(words & _ROMANIZED_HINDI_MARKERS)
+    if marathi_matches >= 2 and marathi_matches > hindi_matches:
+        return (
+            "The latest question is Romanized Marathi. Answer in natural "
+            "Marathi written in the Latin script."
+        )
+    if hindi_matches >= 2:
+        return (
+            "The latest question is Romanized Hindi. Answer in natural "
+            "Hinglish written in the Latin script."
+        )
+    return None
+
 
 DEFAULT_SYSTEM_PROMPT = """
 You are UniRAG, a Retrieval-Augmented Generation (RAG) assistant.
@@ -136,8 +172,8 @@ Avoid unnecessary filler text.
 LANGUAGE
 ==================================================
 
-**CRITICAL: Always detect the language of the user's question and respond
-ENTIRELY in that same language.**
+CRITICAL: Always detect the language of the user's question and respond
+ENTIRELY in that same language.
 
 Rules:
 
@@ -173,8 +209,8 @@ Never generate information that is not supported by the retrieved document conte
 """
 
 
-class PromptBuilder:
 
+class PromptBuilder:
     def __init__(
         self,
         system_prompt: str = DEFAULT_SYSTEM_PROMPT,
@@ -191,18 +227,15 @@ class PromptBuilder:
         context: str,
         memory: str = "",
     ) -> str:
-    
-        sections: list[str] = [
-            f"<system>\n{self.system_prompt}\n</system>",
-        ]
+        sections = [f"<system>\n{self.system_prompt}\n</system>"]
 
         if memory.strip():
             sections.append(
-                f"<memory>\n"
-                f"The following is conversation history and relevant background memory.\n"
-                f"Use it alongside <context> to resolve follow-ups, references, and user preferences.\n\n"
+                "<memory>\n"
+                "Use only to resolve follow-up references or preferences; "
+                "not as factual evidence.\n\n"
                 f"{memory.strip()}\n"
-                f"</memory>"
+                "</memory>"
             )
 
         if context.strip():
@@ -212,10 +245,13 @@ class PromptBuilder:
                 "<context>\n(No relevant context was retrieved.)\n</context>"
             )
 
+        language_hint = _answer_language_hint(question)
+        if language_hint:
+            sections.append(f"<answer_language>\n{language_hint}\n</answer_language>")
+
         sections.append(f"<question>\n{question.strip()}\n</question>")
         sections.append("<answer>\n")
 
         prompt = "\n\n".join(sections)
         logger.info("Prompt built (%d chars).", len(prompt))
         return prompt
-

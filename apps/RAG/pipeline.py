@@ -276,6 +276,9 @@ def run_rag_pipeline(
             user_id=config.user_id,
             chat_id=config.chat_id,
             ollama_client=rag_service.ollama_client,
+            model=config.model,
+            ollama_base_url=config.ollama_base_url,
+            query_rewrite_timeout=config.query_rewrite_timeout,
         )
         search_query = mem_ctx.get("rewritten_query") or query
         memory_prompt = mem_ctx.get("combined_memory_prompt") or ""
@@ -327,11 +330,7 @@ def run_rag_pipeline(
         records = rag_service.reranker.rerank(records, search_query)
 
     except EmptyIndexError:
-        # If there are no documents indexed, but we have memory, proceed with empty doc records.
-        # If there is also no memory, raise EmptyIndexError as standard RAG expects.
-        if not memory_prompt.strip():
-            raise
-        logger.info("EmptyIndexError encountered, but memory context exists; proceeding with memory-only context.")
+        logger.info("No document vectors found for this query.")
         records = []
 
     # 5. Retrieved Documents + Relevant Memory Context
@@ -345,9 +344,14 @@ def run_rag_pipeline(
         memory=memory_prompt,
     )
 
-    # 6. Existing LLM
-    answer = rag_service._generate_answer(prompt, config)
-    timings["llm"] = round(rag_service._llm_elapsed, 4) if hasattr(rag_service, "_llm_elapsed") else 0.0
+    # Memory can resolve references and preferences, but only document
+    # evidence may support an answer.
+    if doc_context.strip():
+        answer = rag_service._generate_answer(prompt, config)
+        timings["llm"] = round(rag_service._llm_elapsed, 4) if hasattr(rag_service, "_llm_elapsed") else 0.0
+    else:
+        answer = NO_RESULT_MESSAGE
+        timings["llm"] = 0.0
 
     # 7. Answer validation
     if is_no_answer(answer):
@@ -390,4 +394,3 @@ def run_rag_pipeline(
 
 # Convenience alias for answering queries through the orchestrator
 answer_query = run_rag_pipeline
-

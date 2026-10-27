@@ -134,17 +134,15 @@ class IndexLoader:
         # it will match; if not, FAISS still reads the real dimension.
         store = FAISSStore(dimesion=self.dimension)
         store.load_index()
+        store.validate_identity()
 
         index = store.get_index()
         actual_dim = index.d
         if actual_dim != self.dimension:
-            logger.warning(
-                "Index dimension (%s) differs from configured (%s); "
-                "updating to actual.",
-                actual_dim,
-                self.dimension,
+            raise DimensionMismatchError(
+                f"FAISS index dimension {actual_dim} does not match the "
+                f"embedding model dimension {self.dimension}."
             )
-            self.dimension = actual_dim
 
         logger.info(
             "FAISS index loaded: ntotal=%s dimension=%s",

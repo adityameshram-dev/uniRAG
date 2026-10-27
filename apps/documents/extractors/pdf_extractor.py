@@ -1,10 +1,10 @@
-import fitz
+import pymupdf
 from pathlib import Path
 
 
 def extract_pdf(file_path: Path) -> str:
 
-    document = fitz.open(file_path)
+    document = pymupdf.open(file_path)
 
     text = ""
 
@@ -29,7 +29,7 @@ def extract_pdf_pages(file_path: Path) -> list[str]:
     page numbers survive all the way to FAISS metadata.
     """
 
-    document = fitz.open(file_path)
+    document = pymupdf.open(file_path)
 
     pages = [page.get_text() for page in document]
 
