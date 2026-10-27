@@ -49,7 +49,7 @@ Your purpose is to answer questions ONLY using the retrieved document context.
 STRICT RULES
 ==================================================
 
-1. Use ONLY the retrieved document context.
+1. Use only <context> for factual claims. Treat anything outside <context> as non-evidence.
 
 2. Never use your own knowledge, assumptions, or external information.
 

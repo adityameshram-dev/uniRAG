@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 from apps.RAG.preprocessing.cleaner.clean import clean_text
@@ -132,7 +133,71 @@ def process_chunks(text, extension):
     chunk_size = CHUNK_CONFIG[extension]["chunk_size"]
     overlap = CHUNK_CONFIG[extension]["chunk_overlap"]
 
+    if extension == ".docx":
+        return process_docx_chunks(text, chunk_size, overlap)
+
     return createchunks(text, chunk_size, overlap)
+
+
+def process_docx_chunks(text, chunk_size, overlap):
+    """Keep DOCX table rows intact and repeat the header for each table chunk."""
+    table_pattern = re.compile(r"\[TABLE START\].*?\[TABLE END\]", re.DOTALL)
+    payloads = []
+    position = 0
+
+    for match in table_pattern.finditer(text):
+        prose = text[position:match.start()].strip()
+        if prose:
+            payloads.extend(createchunks(prose, chunk_size, overlap))
+
+        payloads.extend(_chunk_docx_table(match.group(), chunk_size))
+        position = match.end()
+
+    prose = text[position:].strip()
+    if prose:
+        payloads.extend(createchunks(prose, chunk_size, overlap))
+    return payloads
+
+
+def _chunk_docx_table(table_text, chunk_size):
+    lines = [line.strip() for line in table_text.splitlines() if line.strip()]
+    header = next((line for line in lines if line.startswith("Header:")), None)
+    rows = [line for line in lines if line.startswith("Row ")]
+
+    if header is None and rows:
+        legacy_header = rows[0].partition(":")[2].split("|")
+        if all(re.match(r"\s*Column\s+\d+\s*:", cell, re.IGNORECASE) for cell in legacy_header):
+            header_values = [_strip_legacy_column(cell) for cell in legacy_header]
+            header = "Header: " + " | ".join(header_values)
+            rows = [
+                f"Row {index}: "
+                + " | ".join(_strip_legacy_column(cell) for cell in row.partition(":")[2].split("|"))
+                for index, row in enumerate(rows[1:], start=1)
+            ]
+
+    if header is None:
+        return createchunks(table_text, chunk_size, CHUNK_CONFIG[".docx"]["chunk_overlap"])
+
+    prefix = "[TABLE START]\n" + header
+    suffix = "[TABLE END]"
+    chunks = []
+    current_rows = []
+
+    for row in rows:
+        candidate = "\n".join((prefix, *current_rows, row, suffix))
+        if current_rows and len(candidate) > chunk_size:
+            chunks.append("\n".join((prefix, *current_rows, suffix)))
+            current_rows = [row]
+        else:
+            current_rows.append(row)
+
+    if current_rows or not rows:
+        chunks.append("\n".join((prefix, *current_rows, suffix)))
+    return chunks
+
+
+def _strip_legacy_column(cell):
+    return re.sub(r"^\s*Column\s+\d+\s*:\s*", "", cell, flags=re.IGNORECASE).strip()
 
 def create_embeddings(chunks):
     embeddings = generate_embeddings(chunks)
@@ -241,6 +306,10 @@ def run_rag_pipeline(
     from apps.RAG.retrieval.query_embedder import generate_query_embedding
     from apps.RAG.retrieval.filters import apply_filters
     from apps.RAG.retrieval.exceptions import EmptyIndexError
+    from apps.RAG.retrieval.table_analysis import (
+        analyze_table_question,
+        is_table_analysis_question,
+    )
 
     t0_total = time.perf_counter()
     timings: dict[str, float] = {}
@@ -288,55 +357,84 @@ def run_rag_pipeline(
     records: list[dict[str, Any]] = []
     distances = None
     indices = None
+    structured_answer = None
 
-    try:
-        # 4a. Embed search query (reuses existing SentenceTransformer)
-        t0_emb = time.perf_counter()
-        query_embedding = generate_query_embedding(search_query)
-        timings["embedding"] = round(time.perf_counter() - t0_emb, 4)
-
-        # 4b. Ensure FAISS loader has fresh data
+    if is_table_analysis_question(query):
         rag_service.loader.ensure_fresh()
-
-        # 4c. Search FAISS index
-        t0_srch = time.perf_counter()
-        distances, indices = rag_service.searcher.search(
-            query_embedding,
-            config.top_k,
-            chat_id=config.chat_id,
-            user_id=config.user_id,
-        )
-        timings["search"] = round(time.perf_counter() - t0_srch, 4)
-
-        # 4d. Metadata retrieval
-        records = rag_service.metadata_retriever.retrieve(indices[0])
-
-        # 4e. Attach distance
-        for i, record in enumerate(records):
-            try:
-                record["_distance"] = float(distances[0][i])
-            except (IndexError, TypeError, ValueError):
-                record["_distance"] = None
-
-        # 4f. Metadata filtering
+        metadata = rag_service.loader.get_metadata()
+        scoped_metadata = [
+            record
+            for record in metadata.values()
+            if isinstance(record, dict)
+            and str(record.get("extension", "")).lower() == ".docx"
+            and "[TABLE START]" in str(record.get("chunk_text") or "")
+        ]
         merged_filters: dict[str, Any] = dict(config.filters)
         if config.user_id is not None:
             merged_filters["user_id"] = config.user_id
         if config.chat_id is not None:
             merged_filters["chat_id"] = config.chat_id
-        records = apply_filters(records, merged_filters or None)
+        scoped_metadata = apply_filters(scoped_metadata, merged_filters or None)
+        structured_answer = analyze_table_question(query, scoped_metadata)
+        if structured_answer is not None:
+            records = [
+                rag_service.metadata_retriever._build_record(vector_id, record)
+                for vector_id, record in metadata.items()
+                if isinstance(record, dict)
+                and str(record.get("extension", "")).lower() == ".docx"
+                and "[TABLE START]" in str(record.get("chunk_text") or "")
+                and record in scoped_metadata
+            ]
 
-        # 4g. Reranking
-        records = rag_service.reranker.rerank(records, search_query)
+    if structured_answer is None:
+        try:
+            # 4a. Embed search query (reuses existing SentenceTransformer)
+            t0_emb = time.perf_counter()
+            query_embedding = generate_query_embedding(search_query)
+            timings["embedding"] = round(time.perf_counter() - t0_emb, 4)
 
-    except EmptyIndexError:
-        logger.info("No document vectors found for this query.")
-        records = []
+            # 4b. Ensure FAISS loader has fresh data
+            rag_service.loader.ensure_fresh()
+
+            # 4c. Search FAISS index
+            t0_srch = time.perf_counter()
+            distances, indices = rag_service.searcher.search(
+                query_embedding,
+                config.top_k,
+                chat_id=config.chat_id,
+                user_id=config.user_id,
+            )
+            timings["search"] = round(time.perf_counter() - t0_srch, 4)
+
+            # 4d. Metadata retrieval
+            records = rag_service.metadata_retriever.retrieve(indices[0])
+
+            # 4e. Attach distance
+            for i, record in enumerate(records):
+                try:
+                    record["_distance"] = float(distances[0][i])
+                except (IndexError, TypeError, ValueError):
+                    record["_distance"] = None
+
+            # 4f. Metadata filtering
+            merged_filters: dict[str, Any] = dict(config.filters)
+            if config.user_id is not None:
+                merged_filters["user_id"] = config.user_id
+            if config.chat_id is not None:
+                merged_filters["chat_id"] = config.chat_id
+            records = apply_filters(records, merged_filters or None)
+
+            # 4g. Reranking
+            records = rag_service.reranker.rerank(records, search_query)
+
+        except EmptyIndexError:
+            logger.info("No document vectors found for this query.")
+            records = []
 
     # 5. Retrieved Documents + Relevant Memory Context
     rag_service.context_builder.max_chars = config.max_context_chars
     rag_service.context_builder.include_metadata = config.include_context_metadata
-    doc_context = rag_service.context_builder.build(records)
+    doc_context = "" if structured_answer is not None else rag_service.context_builder.build(records)
 
     prompt = rag_service.prompt_builder.build(
         question=query,
@@ -346,7 +444,10 @@ def run_rag_pipeline(
 
     # Memory can resolve references and preferences, but only document
     # evidence may support an answer.
-    if doc_context.strip():
+    if structured_answer is not None:
+        answer = structured_answer
+        timings["llm"] = 0.0
+    elif doc_context.strip():
         answer = rag_service._generate_answer(prompt, config)
         timings["llm"] = round(rag_service._llm_elapsed, 4) if hasattr(rag_service, "_llm_elapsed") else 0.0
     else:
