@@ -4,6 +4,7 @@ import logging
 import numpy as np
 
 from .faiss_store import FAISSStore
+from apps.RAG.retrieval.exceptions import MetadataNotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +36,7 @@ class VectorIndexer:
     def __init__(self):
         self.store = FAISSStore()
         self.index = self.store.get_index()
+        self.store.validate_identity()
 
         self.metadata_path = "apps/RAG/vectorstore_data/metadata.json"
 
@@ -50,13 +52,14 @@ class VectorIndexer:
             embedding = embedding.reshape(1, -1)
 
         self._validate_dimension(embedding)
+        all_metadata = self._load_all_metadata()
+        self._validate_metadata_count(all_metadata)
 
         start_id = self.index.ntotal
         self.index.add(embedding)
         self.store.save_index()
 
         # Save metadata once for all added vectors (one row == one vector)
-        all_metadata = self._load_all_metadata()
         for i in range(embedding.shape[0]):
             all_metadata[str(start_id + i)] = metadata
         self._write_all_metadata(all_metadata)
@@ -81,35 +84,45 @@ class VectorIndexer:
                 f"Embedding dimension {dim} does not match index dimension "
                 f"{self.store.dimension}."
             )
+        if not np.isfinite(embeddings).all():
+            raise ValueError("Embeddings contain non-finite values.")
 
     def _load_all_metadata(self) -> dict:
         """Load metadata dict (keyed by str vector id) from disk.
 
-        Returns an empty dict when the file is missing, empty, or corrupt so
-        that indexing can still recover and rewrite a valid metadata file.
+        A missing metadata file is valid only for an empty index. Corrupt or
+        incomplete metadata must not be replaced with a partial mapping.
         """
         if not os.path.exists(self.metadata_path):
-            return {}
+            if self.index.ntotal == 0:
+                return {}
+            raise MetadataNotFoundError(
+                "Metadata is missing for a non-empty FAISS index; refusing "
+                "to add vectors without preserving existing mappings."
+            )
 
         try:
             with open(self.metadata_path, "r", encoding="utf-8") as file:
                 data = json.load(file)
         except (json.JSONDecodeError, OSError) as exc:
-            logger.warning(
-                "metadata.json unreadable (%s); treating as empty. %s",
-                type(exc).__name__,
-                exc,
-            )
-            return {}
+            raise MetadataNotFoundError(
+                f"Could not read existing vector metadata: {exc}"
+            ) from exc
 
         if not isinstance(data, dict):
-            logger.warning(
-                "metadata.json root is %s, expected dict; treating as empty.",
-                type(data).__name__,
+            raise MetadataNotFoundError(
+                "Metadata root must be a dict keyed by vector id."
             )
-            return {}
 
         return data
+
+    def _validate_metadata_count(self, all_metadata: dict) -> None:
+        if len(all_metadata) != self.index.ntotal:
+            raise MetadataNotFoundError(
+                f"FAISS contains {self.index.ntotal} vectors but metadata "
+                f"contains {len(all_metadata)} records; refusing to add "
+                "vectors to an inconsistent index."
+            )
 
     def _write_all_metadata(self, all_metadata):
         folder_path = os.path.dirname(self.metadata_path)
@@ -132,7 +145,13 @@ class VectorIndexer:
         # when the array is already float32.
         embeddings = np.asarray(embeddings, dtype=np.float32)
 
+        if embeddings.ndim != 2 or embeddings.shape[0] != len(metadata_list):
+            raise ValueError(
+                "Embedding rows and metadata records must have matching counts."
+            )
         self._validate_dimension(embeddings)
+        all_metadata = self._load_all_metadata()
+        self._validate_metadata_count(all_metadata)
 
         # Get starting vector ID
         start_id = self.index.ntotal
@@ -144,7 +163,6 @@ class VectorIndexer:
         self.store.save_index()
 
         # Load existing metadata once, merge all new records, write once
-        all_metadata = self._load_all_metadata()
         for i, metadata in enumerate(metadata_list):
             all_metadata[str(start_id + i)] = metadata
         self._write_all_metadata(all_metadata)

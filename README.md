@@ -197,6 +197,83 @@ Make sure the Ollama service is running locally on:
 http://localhost:11434
 ```
 
+### RAG generation settings
+
+The RAG service reads these optional environment variables:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `UNIRAG_OLLAMA_MODEL` | `qwen3:1.7b` | Local Ollama model |
+| `UNIRAG_OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama API address |
+| `UNIRAG_OLLAMA_TIMEOUT` | `180` | Maximum socket-idle timeout for answer generation, in seconds |
+| `UNIRAG_OLLAMA_REWRITE_TIMEOUT` | `15` | Follow-up query rewrite timeout, in seconds |
+| `UNIRAG_OLLAMA_THINK` | `false` | Ollama `think` API field; use `auto` to omit it |
+| `UNIRAG_OLLAMA_TEMPERATURE` | `0.2` | Answer-generation temperature |
+| `UNIRAG_OLLAMA_NUM_PREDICT` | `512` | Maximum generated answer tokens |
+
+For example, in PowerShell:
+
+```powershell
+$env:UNIRAG_OLLAMA_MODEL = "qwen3:1.7b"
+$env:UNIRAG_OLLAMA_TIMEOUT = "180"
+$env:UNIRAG_OLLAMA_THINK = "false"
+python manage.py runserver
+```
+
+`urllib` applies the timeout to blocking socket operations rather than as a
+strict total wall-clock deadline. Follow-up rewriting has its own shorter
+timeout and falls back to a rule-based query when it fails.
+
+### Embedding index compatibility
+
+Document and query embeddings both use `BAAI/bge-m3` (1024 dimensions,
+unnormalized) and are recorded in `index_manifest.json`. An older index without
+a manifest, or with another model identity, is rejected rather than silently
+mixed with new vectors.
+
+To explicitly rebuild an existing index, run:
+
+```powershell
+python migrate_embeddings.py --rebuild
+```
+
+The command re-embeds the chunks in `metadata.json` and preserves timestamped
+backups of the previous FAISS index and metadata. It stops without replacing
+anything if chunk text or vector metadata is missing. Do not run it unless the
+stored chunks are complete and the resulting rebuild is intended.
+
+Search uses FAISS `IndexFlatL2` with unnormalized BGE-M3 vectors, so returned
+scores are squared Euclidean distances. The UI's `1 / (1 + distance)` value
+is only a display transform, not a calibrated confidence or answerability
+threshold.
+
+## Multilingual testing
+
+After starting the app with `python manage.py runserver`, upload a document to
+the active chat and try:
+
+- English question on an English document: `What does the document say about [topic]?`
+- Hindi question on a Hindi document: `दस्तावेज़ में [विषय] के बारे में क्या बताया गया है?`
+- Marathi question on a Marathi document: `दस्तऐवजात [विषय] बद्दल काय सांगितले आहे?`
+- Cross-language: ask the same question in English about Hindi/Marathi content,
+  then ask in Hindi or Marathi about English content.
+
+Run deterministic pipeline tests and the local BGE-M3 retrieval tests with:
+
+```powershell
+$env:UNIRAG_DESKTOP = "1"
+python manage.py test apps.RAG.tests apps.workspace.tests
+python test_multilingual.py
+```
+
+The live Ollama language-and-grounding checks are opt-in because they load the
+configured local model and can take several minutes:
+
+```powershell
+$env:UNIRAG_RUN_LIVE_LLM_TESTS = "1"
+python test_multilingual.py
+```
+
 ## Configuration
 
 Key settings are located in `uniRAG/settings.py` and the RAG configuration modules under `apps/RAG`.

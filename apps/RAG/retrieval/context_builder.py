@@ -103,7 +103,7 @@ class ContextBuilder:
 
     @staticmethod
     def _extract_text(record: dict[str, Any]) -> str:
-        text = record.get("text", "")
+        text = record.get("text") or record.get("chunk_text", "")
         if text is None:
             return ""
         return str(text).strip()
@@ -139,4 +139,3 @@ class ContextBuilder:
             return text
 
         return "[" + " | ".join(citations) + "]\n" + text
-

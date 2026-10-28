@@ -7,7 +7,7 @@ from transformers import BlipProcessor, BlipForConditionalGeneration
 # Local BLIP model. Loaded entirely offline (local_files_only=True) so no
 # Hugging Face download happens in the Django request flow. The model and the
 # EasyOCR reader are cached as module globals and reused across requests.
-MODEL_PATH = r"E:\Model\blip-image-captioning-base"
+MODEL_PATH = r"D:\models\blip-image-captioning-base"
 
 _reader = None
 _blip_processor = None

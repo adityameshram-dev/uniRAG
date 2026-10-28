@@ -21,6 +21,10 @@ class DimensionMismatchError(RetrievalError):
     """Raised when query embedding dimension differs from index dimension."""
 
 
+class EmbeddingModelMismatchError(RetrievalError):
+    """Raised when a vector index was built with another or unknown model."""
+
+
 class EmbeddingError(RetrievalError):
     """Raised when query embedding generation fails."""
 
@@ -39,4 +43,3 @@ class LLMTimeoutError(RetrievalError):
 
 class LLMResponseError(RetrievalError):
     """Raised when the LLM returns an unexpected/empty response."""
-

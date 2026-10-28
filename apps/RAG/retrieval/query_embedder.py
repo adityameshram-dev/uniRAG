@@ -6,6 +6,7 @@ from typing import Any
 
 import numpy as np
 
+from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
 from apps.RAG.embeddings.generator import generate_embeddings
 from apps.RAG.retrieval.exceptions import EmbeddingError
 
@@ -31,7 +32,12 @@ def generate_query_embedding(query: str) -> np.ndarray:
     logger.info("Query embedding generated in %.4fs.", elapsed)
 
     vector: Any = np.asarray(vectors, dtype=np.float32)
-    if vector.ndim == 2:
-        vector = vector[0]
+    if vector.shape != (1, EMBEDDING_DIMENSION):
+        raise EmbeddingError(
+            f"Expected one {EMBEDDING_DIMENSION}-dimensional query embedding; got shape "
+            f"{vector.shape}."
+        )
+    vector = vector[0]
+    if not np.isfinite(vector).all():
+        raise EmbeddingError("Query embedding contains non-finite values.")
     return vector
-

@@ -1,28 +1,63 @@
+import re
 from pathlib import Path
 from docx import Document
 
 
 def extract_docx(file_path: Path) -> str:
     document = Document(file_path)
+    parts = []
 
-    text = []
+    # Extract paragraphs and tables in document order.
+    body = document.element.body
 
-    # Paragraphs
-    for para in document.paragraphs:
-        if para.text.strip():
-            text.append(para.text)
+    for element in body.iterchildren():
 
-    # Tables
-    for table in document.tables:
-        for row in table.rows:
-            row_data = []
+        # Paragraph
+        if element.tag.endswith("}p"):
+            from docx.text.paragraph import Paragraph
 
-            for cell in row.cells:
-                if cell.text.strip():
-                    row_data.append(cell.text.strip())
+            para = Paragraph(element, document)
 
-            if row_data:
-                text.append(" | ".join(row_data))
+            if para.text.strip():
+                parts.append(para.text.strip())
 
+        # Table
+        elif element.tag.endswith("}tbl"):
+            from docx.table import Table
 
-    return "\n".join(text)
+            table = Table(element, document)
+            rows = []
+
+            for row in table.rows:
+                # Preserve empty cells to maintain column alignment.
+                cells = [
+                    " ".join(cell.text.split())
+                    for cell in row.cells
+                ]
+
+                # Keep row positions intact.
+                if any(cells):
+                    rows.append(cells)
+
+            if rows:
+                parts.append("[TABLE START]")
+                has_header = any(
+                    re.search(
+                        r"\b(name|student|roll|percentage|percent|score|marks|grade|id)\b",
+                        cell,
+                        re.IGNORECASE,
+                    )
+                    for cell in rows[0]
+                )
+                header = rows[0] if has_header else [
+                    f"Column {index}" for index in range(1, len(rows[0]) + 1)
+                ]
+                data_rows = rows[1:] if has_header else rows
+                parts.append("Header: " + " | ".join(header))
+
+                for row_index, row in enumerate(data_rows, start=1):
+                    parts.append(f"Row {row_index}: " + " | ".join(row))
+
+                parts.append("[TABLE END]")
+
+    return "\n".join(parts)

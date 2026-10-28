@@ -1,23 +1,19 @@
 import re
 
 def broke_line_wrapping(text):
-    lines = text.split("\n")
-    result = []
+    table_pattern = re.compile(r"\[TABLE START\].*?\[TABLE END\]", re.DOTALL)
+    parts = []
+    position = 0
 
-    for line in lines:
-        line = line.strip()
+    for match in table_pattern.finditer(text):
+        prose = text[position:match.start()]
+        prose = re.sub(r"(?<!\n)\n(?!\n)", " ", prose)
+        parts.extend((prose.strip(), match.group().strip()))
+        position = match.end()
 
-        if not line:
-            result.append("")
-        else:
-            result.append(line)
-
-    text = "\n".join(result)
-
-    # Merge only single newlines
-    text = re.sub(r'(?<!\n)\n(?!\n)', ' ', text)
-
-    return text
+    prose = re.sub(r"(?<!\n)\n(?!\n)", " ", text[position:])
+    parts.append(prose.strip())
+    return "\n\n".join(part for part in parts if part)
 
 def preserve_paragraphs(text):
     paragraphs = []

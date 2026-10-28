@@ -23,12 +23,14 @@ Return shape
 from __future__ import annotations
 
 import logging
+import os
 import re
 import time
 from dataclasses import dataclass, field
 from typing import Any
 
 from apps.RAG.retrieval.context_builder import ContextBuilder
+from apps.RAG.retrieval.exceptions import EmptyIndexError
 from apps.RAG.retrieval.filters import apply_filters
 from apps.RAG.retrieval.loader import IndexLoader, get_index_loader
 from apps.RAG.retrieval.llm.ollama_client import OllamaClient, get_ollama_client
@@ -45,6 +47,37 @@ logger = logging.getLogger(__name__)
 # the "no result" cases — it never leaks chat ids, vector ids, FAISS, embeddings
 # or any other internal retrieval detail.
 NO_RESULT_MESSAGE = "I can't find related content in the uploaded documents."
+
+
+def _env_int(name: str, default: int, minimum: int) -> int:
+    try:
+        return max(minimum, int(os.getenv(name, str(default))))
+    except ValueError:
+        logger.warning("Invalid integer for %s; using default %s.", name, default)
+        return default
+
+
+def _env_float(name: str, default: float, minimum: float) -> float:
+    try:
+        return max(minimum, float(os.getenv(name, str(default))))
+    except ValueError:
+        logger.warning("Invalid number for %s; using default %s.", name, default)
+        return default
+
+
+def _env_optional_bool(name: str, default: bool | None) -> bool | None:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    value = value.strip().lower()
+    if value in {"", "auto", "none"}:
+        return None
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    if value in {"0", "false", "no", "off"}:
+        return False
+    logger.warning("Invalid boolean for %s; using default %s.", name, default)
+    return default
 
 # Substrings (lowercased) that identify an LLM "not found / cannot answer"
 # response. These are matched against a normalized version of the model output.
@@ -130,9 +163,29 @@ class RAGConfig:
     top_k: int = 5
     max_context_chars: int = 4000
     include_context_metadata: bool = True
-    model: str = "gemma2:2b"
-    ollama_base_url: str = "http://localhost:11434"
-    ollama_timeout: int = 60
+    model: str = field(
+        default_factory=lambda: os.getenv("UNIRAG_OLLAMA_MODEL", "gemma2:2b")
+    )
+    ollama_base_url: str = field(
+        default_factory=lambda: os.getenv(
+            "UNIRAG_OLLAMA_BASE_URL", "http://localhost:11434"
+        )
+    )
+    ollama_timeout: int = field(
+        default_factory=lambda: _env_int("UNIRAG_OLLAMA_TIMEOUT", 180, 1)
+    )
+    query_rewrite_timeout: int = field(
+        default_factory=lambda: _env_int("UNIRAG_OLLAMA_REWRITE_TIMEOUT", 15, 1)
+    )
+    ollama_think: bool | None = field(
+        default_factory=lambda: _env_optional_bool("UNIRAG_OLLAMA_THINK", False)
+    )
+    ollama_temperature: float = field(
+        default_factory=lambda: _env_float("UNIRAG_OLLAMA_TEMPERATURE", 0.2, 0.0)
+    )
+    ollama_num_predict: int = field(
+        default_factory=lambda: _env_int("UNIRAG_OLLAMA_NUM_PREDICT", 512, 1)
+    )
     user_id: int | None = None
     chat_id: int | None = None
     filters: dict[str, Any] = field(default_factory=dict)
@@ -216,18 +269,22 @@ class RAGService:
 
         # 2. Search the FAISS index.
         t0 = time.perf_counter()
-        distances, indices = self.searcher.search(
-            query_embedding,
-            config.top_k,
-            chat_id=config.chat_id,
-            user_id=config.user_id,
-        )
+        try:
+            distances, indices = self.searcher.search(
+                query_embedding,
+                config.top_k,
+                chat_id=config.chat_id,
+                user_id=config.user_id,
+            )
+        except EmptyIndexError:
+            timings["search"] = round(time.perf_counter() - t0, 4)
+            return self._empty_result(timings, config.include_timings)
         timings["search"] = round(time.perf_counter() - t0, 4)
 
         # 3. Retrieve metadata for the matched vector ids.
         records = self.metadata_retriever.retrieve(indices[0])
 
-        # 3b. Attach the FAISS L2 distance to each record so the sources
+        # 3b. Attach the squared FAISS L2 distance to each record so the sources
         # panel can display a similarity score. distances and indices are
         # both shape (1, n) and correspond 1:1.
         for i, record in enumerate(records):
@@ -256,8 +313,12 @@ class RAGService:
         prompt = self.prompt_builder.build(query, context)
 
         # 8. Ask the LLM.
-        answer = self._generate_answer(prompt, config)
-        timings["llm"] = round(self._llm_elapsed, 4) if hasattr(self, "_llm_elapsed") else 0.0
+        if context.strip():
+            answer = self._generate_answer(prompt, config)
+            timings["llm"] = round(self._llm_elapsed, 4) if hasattr(self, "_llm_elapsed") else 0.0
+        else:
+            answer = NO_RESULT_MESSAGE
+            timings["llm"] = 0.0
 
         # 8b. If the model could not find the answer in the retrieved context,
         # do NOT surface the retrieved top-K chunks as user-facing sources.
@@ -285,6 +346,21 @@ class RAGService:
 
         return result
 
+    @staticmethod
+    def _empty_result(
+        timings: dict[str, float] | None = None,
+        include_timings: bool = True,
+    ) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "answer": NO_RESULT_MESSAGE,
+            "sources": [],
+            "document_sources": [],
+            "retrieved_chunks": [],
+        }
+        if include_timings:
+            result["timings"] = timings or {}
+        return result
+
     # -- Helpers ---------------------------------------------------------
 
     def _generate_answer(self, prompt: str, config: RAGConfig) -> str:
@@ -297,7 +373,13 @@ class RAGService:
 
         t0 = time.perf_counter()
         try:
-            answer = self.ollama_client.generate(prompt)
+            answer = self.ollama_client.generate(
+                prompt,
+                think=config.ollama_think,
+                request_timeout=config.ollama_timeout,
+                temperature=config.ollama_temperature,
+                num_predict=config.ollama_num_predict,
+            )
         finally:
             self._llm_elapsed = time.perf_counter() - t0
         return answer
@@ -330,7 +412,7 @@ class RAGService:
             if len(preview) > 220:
                 preview = preview[:220].rstrip() + "…"
 
-            # Similarity score derived from the FAISS L2 distance.
+            # A monotonic display transform, not a calibrated confidence score.
             distance = record.get("_distance")
             similarity = None
             if distance is not None:
@@ -372,9 +454,10 @@ class RAGService:
           frontend's expandable panel.
 
         Evidence is based on the count of retrieved chunks per document rather
-        than the FAISS distance, because the index is an ``IndexFlatL2`` over
-        non-normalized embeddings -- raw L2 distances are not comparable
-        percentage shares across chunks/documents. Chunk count directly and
+        than the squared FAISS L2 distance, because the index is an
+        ``IndexFlatL2`` over non-normalized embeddings -- raw distances are not
+        calibrated confidence values or comparable percentage shares.
+        Chunk count directly and
         honestly represents the share of the retrieved (top-K) evidence.
         """
         groups: dict[str, dict[str, Any]] = {}
@@ -473,4 +556,3 @@ def run_rag(
         )
     service = RAGService()
     return service.answer(query, config)
-
