@@ -121,7 +121,7 @@ else:
             'ENGINE': 'django.db.backends.mysql',
             'NAME': 'uniRAG_DB',
             'USER': 'root',
-            'PASSWORD': 'root2026',
+            'PASSWORD':'root@2026',
             'HOST': 'localhost',
             'PORT': '3306',
         }
