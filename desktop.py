@@ -1,11 +1,7 @@
-
 import os
-import sys
 import time
 import socket
-import urllib.request
-import urllib.error
-from pathlib import Path
+import logging
 from threading import Thread
 
 import webview
@@ -15,6 +11,9 @@ from waitress import serve
 HOST = "127.0.0.1"
 STARTUP_TIMEOUT = 60
 
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("UniRAG-Desktop")
+
 
 def find_free_port():
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
@@ -22,20 +21,11 @@ def find_free_port():
         return sock.getsockname()[1]
 
 
-def server_is_ready(app_url):
+def server_is_ready(port):
     try:
-        request = urllib.request.Request(
-            app_url,
-            headers={"User-Agent": "UniRAG-Desktop"},
-        )
-
-        with urllib.request.urlopen(request, timeout=2):
+        with socket.create_connection((HOST, port), timeout=1):
             return True
-
-    except urllib.error.HTTPError:
-        return True
-
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except OSError:
         return False
 
 
@@ -54,26 +44,41 @@ def start_server():
     port = find_free_port()
     app_url = f"http://{HOST}:{port}/"
 
-    server_thread = Thread(
-        target=lambda: serve(
-            application,
-            host=HOST,
-            port=port,
-            threads=4,
-        ),
-        daemon=True,
-    )
+    server_errors = []
+
+    def run_server():
+        try:
+            serve(
+                application,
+                host=HOST,
+                port=port,
+                threads=4,
+            )
+        except Exception:
+            logger.exception("Waitress server failed")
+            server_errors.append(True)
+
+    server_thread = Thread(target=run_server, daemon=True)
     server_thread.start()
 
     deadline = time.monotonic() + STARTUP_TIMEOUT
 
     while time.monotonic() < deadline:
-        if server_is_ready(app_url):
+        if server_errors:
+            raise RuntimeError(
+                "Waitress server stopped. Check the error above."
+            )
+
+        if server_is_ready(port):
+            logger.info("UniRAG server is listening at %s", app_url)
             return app_url
 
         time.sleep(0.5)
 
-    raise TimeoutError("UniRAG server startup timed out.")
+    raise TimeoutError(
+        "UniRAG server did not start listening within "
+        f"{STARTUP_TIMEOUT} seconds."
+    )
 
 
 def main():
