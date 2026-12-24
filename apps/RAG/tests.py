@@ -20,6 +20,7 @@ from apps.RAG.pipeline import run_rag_pipeline, answer_query
 from apps.RAG.retrieval.rag_service import RAGConfig, RAGService
 from apps.RAG.retrieval.exceptions import (
     EmptyIndexError,
+    EmbeddingError,
     EmbeddingModelMismatchError,
     LLMConnectionError,
     LLMResponseError,
@@ -29,10 +30,109 @@ from apps.RAG.retrieval.llm.ollama_client import OllamaClient
 from apps.RAG.retrieval.prompt.prompt_builder import PromptBuilder
 from apps.RAG.preprocessing.metadata import get_language
 from apps.RAG.retrieval.search import SimilaritySearcher
+from apps.RAG.retrieval.filters import (
+    apply_filters,
+    filter_by_document,
+    filter_by_file_type,
+)
+from apps.RAG.retrieval.query_embedder import generate_query_embedding
 from apps.RAG.vectorstore.faiss_store import FAISSStore
 from apps.workspace.models import Chat, ChatMessage
 
 User = get_user_model()
+
+
+class RetrievalUnitTests(TestCase):
+    def test_query_embedder_rejects_empty_query(self):
+        with self.assertRaisesRegex(EmbeddingError, "Cannot embed an empty query"):
+            generate_query_embedding("   ")
+
+    @patch(
+        "apps.RAG.retrieval.query_embedder.generate_embeddings",
+        return_value=np.ones((1, 1024), dtype=np.float32),
+    )
+    def test_query_embedder_returns_a_one_dimensional_vector(self, generate_embeddings):
+        vector = generate_query_embedding("What is UniRAG?")
+
+        generate_embeddings.assert_called_once_with(["What is UniRAG?"])
+        self.assertEqual(vector.shape, (1024,))
+        self.assertEqual(vector.dtype, np.float32)
+
+    @patch(
+        "apps.RAG.retrieval.query_embedder.generate_embeddings",
+        return_value=np.asarray([[np.nan] * 1024], dtype=np.float32),
+    )
+    def test_query_embedder_rejects_non_finite_values(self, _generate_embeddings):
+        with self.assertRaisesRegex(
+            EmbeddingError,
+            "contains non-finite values",
+        ):
+            generate_query_embedding("What is UniRAG?")
+
+    @patch(
+        "apps.RAG.retrieval.query_embedder.generate_embeddings",
+        return_value=np.ones((1, 768), dtype=np.float32),
+    )
+    def test_query_embedder_rejects_wrong_embedding_shape(self, _generate_embeddings):
+        with self.assertRaisesRegex(EmbeddingError, "1024-dimensional"):
+            generate_query_embedding("What is UniRAG?")
+
+    def test_filters_require_matching_owner_for_user_scope(self):
+        records = [
+            {"user_id": 1, "chat_id": 10},
+            {"user_id": 2, "chat_id": 10},
+            {"chat_id": 10},
+        ]
+
+        filtered = apply_filters(records, {"user_id": 1, "chat_id": 10})
+
+        self.assertEqual(filtered, [{"user_id": 1, "chat_id": 10}])
+
+    def test_document_filter_matches_filename_or_stored_name(self):
+        record = {"filename": "notes.pdf", "stored_as": "notes_ab12.pdf"}
+
+        self.assertTrue(filter_by_document(record, "NOTES.PDF"))
+        self.assertTrue(filter_by_document(record, "ab12"))
+        self.assertTrue(filter_by_document(record, ""))
+
+    def test_file_type_filter_uses_extension_fallback(self):
+        record = {"extension": ".pdf"}
+
+        self.assertTrue(filter_by_file_type(record, "pdf"))
+        self.assertFalse(filter_by_file_type(record, "docx"))
+
+    def test_unknown_and_empty_filters_do_not_remove_records(self):
+        records = [{"chat_id": 10}, {"chat_id": 20}]
+
+        self.assertEqual(apply_filters(records, {"unknown": "value"}), records)
+        self.assertEqual(apply_filters(records, {"chat_id": "  "}), records)
+
+
+class OllamaUnitTests(TestCase):
+    def test_client_rejects_non_positive_timeout(self):
+        with self.assertRaisesRegex(ValueError, "timeout must be greater"):
+            OllamaClient(timeout=0)
+
+    def test_parse_response_accepts_exact_text_and_trims_whitespace(self):
+        response = OllamaClient._parse_response(
+            json.dumps({"response": "  grounded answer  "})
+        )
+
+        self.assertEqual(response, "grounded answer")
+
+    def test_parse_response_rejects_empty_or_unexpected_payload(self):
+        invalid_payloads = (
+            "{}",
+            '{"response": ""}',
+            '{"response": 42}',
+            '{"error": "model unavailable"}',
+            "not-json",
+        )
+
+        for payload in invalid_payloads:
+            with self.subTest(payload=payload):
+                with self.assertRaises(LLMResponseError):
+                    OllamaClient._parse_response(payload)
 
 
 class ShortTermMemoryTests(TestCase):

@@ -1,10 +1,13 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from django.core.files.uploadedfile import SimpleUploadedFile
 
 from apps.RAG.retrieval.filters import apply_filters
 from apps.RAG.retrieval.rag_service import RAGConfig
 from apps.workspace.models import Chat, ChatMessage
+from apps.workspace.services.upload_service import UploadService
+from apps.workspace.exceptions import UploadValidationError
 
 User = get_user_model()
 
@@ -29,6 +32,29 @@ class WorkspacePageTests(TestCase):
 
         filtered = apply_filters(records, {"chat_id": 7})
         self.assertEqual([record["text"] for record in filtered], ["right chat"])
+
+
+class UploadValidationUnitTests(TestCase):
+    def test_validate_upload_accepts_matching_extension_and_type(self):
+        file = SimpleUploadedFile("notes.pdf", b"%PDF-1.4", content_type="application/pdf")
+
+        self.assertEqual(UploadService.validate_upload(file, "pdf"), "pdf")
+
+    def test_validate_upload_rejects_missing_file(self):
+        with self.assertRaises(UploadValidationError):
+            UploadService.validate_upload(None, "pdf")
+
+    def test_validate_upload_rejects_unknown_file_type(self):
+        file = SimpleUploadedFile("notes.pdf", b"%PDF-1.4", content_type="application/pdf")
+
+        with self.assertRaisesRegex(UploadValidationError, "Invalid file type"):
+            UploadService.validate_upload(file, "spreadsheet")
+
+    def test_validate_upload_rejects_extension_not_allowed_for_type(self):
+        file = SimpleUploadedFile("notes.exe", b"MZ", content_type="application/octet-stream")
+
+        with self.assertRaisesRegex(UploadValidationError, "not allowed"):
+            UploadService.validate_upload(file, "pdf")
 
 
 class ChatMessageEditTests(TestCase):

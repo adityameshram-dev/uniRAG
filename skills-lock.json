@@ -1,0 +1,54 @@
+{
+  "skills": {
+    "api-testing": {
+      "commit": "5087a3461d49da76b1e794d9b0bfbd23f38dc75b",
+      "computedHash": "346aa121b33b19baf2503bd87f898f721065dccda32cf1d26eb07e7ad49198ef",
+      "skillPath": "skills/api-testing/SKILL.md",
+      "source": "petrkindlmann/qa-skills",
+      "sourceType": "github"
+    },
+    "exploratory-testing": {
+      "commit": "5087a3461d49da76b1e794d9b0bfbd23f38dc75b",
+      "computedHash": "6eaa7e1d326161ce09b394391295652c36bc229d658a352b2e90f903d583a8bc",
+      "skillPath": "skills/exploratory-testing/SKILL.md",
+      "source": "petrkindlmann/qa-skills",
+      "sourceType": "github"
+    },
+    "performance-testing": {
+      "commit": "5087a3461d49da76b1e794d9b0bfbd23f38dc75b",
+      "computedHash": "ced5ac70072731c11f1929c568cb7831db39d2bbb54118950f5a696aad1f2da9",
+      "skillPath": "skills/performance-testing/SKILL.md",
+      "source": "petrkindlmann/qa-skills",
+      "sourceType": "github"
+    },
+    "playwright-automation": {
+      "commit": "5087a3461d49da76b1e794d9b0bfbd23f38dc75b",
+      "computedHash": "cb42d6a67228a5e8bbd7f0679b61014b4d1bf8e987e8fd153f4aa1767a510994",
+      "skillPath": "skills/playwright-automation/SKILL.md",
+      "source": "petrkindlmann/qa-skills",
+      "sourceType": "github"
+    },
+    "qa-start": {
+      "commit": "5087a3461d49da76b1e794d9b0bfbd23f38dc75b",
+      "computedHash": "a7a97a1a72ce982e3f07be66c96527bfac808d125b4a5c4b3cceef6912708c5d",
+      "skillPath": "skills/qa-start/SKILL.md",
+      "source": "petrkindlmann/qa-skills",
+      "sourceType": "github"
+    },
+    "test-strategy": {
+      "commit": "5087a3461d49da76b1e794d9b0bfbd23f38dc75b",
+      "computedHash": "02136ba73e4c2af061792a2e5a135711aede9be3a15f2b777049f6e6af8d51f3",
+      "skillPath": "skills/test-strategy/SKILL.md",
+      "source": "petrkindlmann/qa-skills",
+      "sourceType": "github"
+    },
+    "unit-testing": {
+      "commit": "5087a3461d49da76b1e794d9b0bfbd23f38dc75b",
+      "computedHash": "5e20433f5aa1018d9283a761c6ffefa63dc771d9aa9d6fb16f01dcdfcee4c067",
+      "skillPath": "skills/unit-testing/SKILL.md",
+      "source": "petrkindlmann/qa-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

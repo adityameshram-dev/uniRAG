@@ -16,7 +16,7 @@ from apps.RAG.retrieval.exceptions import (
 logger = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = "http://localhost:11434"
-DEFAULT_MODEL = "gemma2:2b"
+DEFAULT_MODEL = "qwen3:1.7b"
 DEFAULT_TIMEOUT = 90  # seconds
 
 class OllamaClient:

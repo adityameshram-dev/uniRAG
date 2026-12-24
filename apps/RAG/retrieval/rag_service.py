@@ -164,7 +164,7 @@ class RAGConfig:
     max_context_chars: int = 4000
     include_context_metadata: bool = True
     model: str = field(
-        default_factory=lambda: os.getenv("UNIRAG_OLLAMA_MODEL", "gemma2:2b")
+        default_factory=lambda: os.getenv("UNIRAG_OLLAMA_MODEL", "qwen3:1.7b")
     )
     ollama_base_url: str = field(
         default_factory=lambda: os.getenv(
@@ -544,7 +544,7 @@ def run_rag(
     Example
     -------
     >>> run_rag("What is the capital of France?",
-    ...         config=RAGConfig(top_k=5, model="gemma2:2b"))
+    ...         config=RAGConfig(top_k=5, model="qwen3:1.7b"))
     """
     if config is None:
         # Allow simple overrides like run_rag(q, top_k=3)
@@ -552,7 +552,7 @@ def run_rag(
         model = kwargs.pop("model", None)
         config = RAGConfig(
             top_k=int(top_k) if top_k else 5,
-            model=model or "gemma2:2b",
+            model=model or "qwen3:1.7b",
         )
     service = RAGService()
     return service.answer(query, config)
