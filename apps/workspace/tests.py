@@ -12,6 +12,18 @@ from apps.workspace.exceptions import UploadValidationError
 User = get_user_model()
 
 
+class LegacyChatApiRemovalTests(TestCase):
+    def test_anonymous_post_to_removed_chat_api_does_not_return_dummy_success(self):
+        response = self.client.post(
+            "/api/chat/",
+            data='{"question":"hello"}',
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertNotContains(response, "Chat API is working.", status_code=404)
+
+
 class WorkspacePageTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="tester", email="tester@example.com", password="secret123")
