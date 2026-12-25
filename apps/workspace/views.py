@@ -29,6 +29,7 @@ from apps.RAG.retrieval.exceptions import (
     LLMConnectionError,
     LLMTimeoutError,
 )
+from apps.RAG.vectorstore.paths import get_vectorstore_path
 
 logger = logging.getLogger(__name__)
 
@@ -772,7 +773,7 @@ def _purge_chat_document_vectors(user_id, chat_id, stored_name=None):
 
     from apps.RAG.retrieval.loader import IndexLoader
 
-    store_path = Path("apps/RAG/vectorstore_data")
+    store_path = get_vectorstore_path()
     index_path = store_path / "index.faiss"
     metadata_path = store_path / "metadata.json"
 
@@ -901,7 +902,7 @@ def _documents_for_chat(request, chat_obj):
 
     # 2) Persistent FAISS metadata rows for this user + chat.
     try:
-        metadata_path = Path("apps/RAG/vectorstore_data/metadata.json")
+        metadata_path = get_vectorstore_path("metadata.json")
         if metadata_path.exists():
             with open(metadata_path, "r", encoding="utf-8") as handle:
                 all_metadata = json.load(handle)
@@ -1152,7 +1153,7 @@ def _clear_user_vector_index(user_id):
 
     from apps.RAG.retrieval.loader import IndexLoader
 
-    store_path = Path("apps/RAG/vectorstore_data")
+    store_path = get_vectorstore_path()
     index_path = store_path / "index.faiss"
     metadata_path = store_path / "metadata.json"
 

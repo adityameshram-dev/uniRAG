@@ -43,6 +43,8 @@ if DESKTOP_MODE:
     MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
     VECTORSTORE_DIR.mkdir(parents=True, exist_ok=True)
     LOG_DIR.mkdir(parents=True, exist_ok=True)
+else:
+    VECTORSTORE_DIR = BASE_DIR / "apps" / "RAG" / "vectorstore_data"
 
 
 # Quick-start development settings - unsuitable for production

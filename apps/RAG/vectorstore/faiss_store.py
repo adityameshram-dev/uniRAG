@@ -7,14 +7,17 @@ from apps.RAG.embeddings.embedding_model import (
     EMBEDDING_MODEL_NAME,
 )
 from apps.RAG.retrieval.exceptions import EmbeddingModelMismatchError
+from apps.RAG.vectorstore.paths import get_vectorstore_path
 
 class FAISSStore():
     def __init__(
         self,
         dimesion=EMBEDDING_DIMENSION,
-        store_path="apps/RAG/vectorstore_data",
+        store_path=None,
     ):
 
+        if store_path is None:
+            store_path = get_vectorstore_path()
         self.store_path = os.fspath(store_path)
         self.index_path = os.path.join(self.store_path, "index.faiss")
         self.manifest_path = os.path.join(self.store_path, "index_manifest.json")

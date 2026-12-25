@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from pathlib import Path
 from typing import Any
 
 from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
@@ -12,13 +13,9 @@ from apps.RAG.retrieval.exceptions import (
     IndexNotFoundError,
     MetadataNotFoundError,
 )
+from apps.RAG.vectorstore.paths import get_vectorstore_path
 
 logger = logging.getLogger(__name__)
-
-# Default store paths (mirror the indexing side so we reuse the same data).
-DEFAULT_STORE_PATH = "apps/RAG/vectorstore_data"
-DEFAULT_INDEX_PATH = os.path.join(DEFAULT_STORE_PATH, "index.faiss")
-DEFAULT_METADATA_PATH = os.path.join(DEFAULT_STORE_PATH, "metadata.json")
 
 
 class IndexLoader:
@@ -27,19 +24,30 @@ class IndexLoader:
 
     def __init__(
         self,
-        index_path: str = DEFAULT_INDEX_PATH,
-        metadata_path: str = DEFAULT_METADATA_PATH,
+        index_path: str | os.PathLike | None = None,
+        metadata_path: str | os.PathLike | None = None,
         dimension: int = EMBEDDING_DIMENSION,
     ) -> None:
-        self.index_path = index_path
-        self.metadata_path = metadata_path
+        self.index_path = os.fspath(
+            get_vectorstore_path("index.faiss")
+            if index_path is None
+            else index_path
+        )
+        self.metadata_path = os.fspath(
+            get_vectorstore_path("metadata.json")
+            if metadata_path is None
+            else metadata_path
+        )
         self.dimension = dimension
         self._index: Any | None = None
         self._metadata: dict[str, Any] | None = None
         # Seed the dimension from the existing FAISSStore when possible so we
         # never hard-code a value that drifts from the real index.
         try:
-            store = FAISSStore(dimesion=dimension)
+            store = FAISSStore(
+                dimesion=dimension,
+                store_path=Path(self.index_path).parent,
+            )
             self.dimension = store.dimension
         except Exception:  # noqa: BLE001 - fall back to provided dimension
             logger.warning(
@@ -99,7 +107,10 @@ class IndexLoader:
     def _disk_ntotal(self) -> int:
         """Return the current vector count stored on disk (no caching)."""
         # Reuse FAISSStore to get the authoritative file path/dimension.
-        store = FAISSStore(dimesion=self.dimension)
+        store = FAISSStore(
+            dimesion=self.dimension,
+            store_path=Path(self.index_path).parent,
+        )
         if store.index_exists():
             store.load_index()
             return store.get_index().ntotal
@@ -132,7 +143,10 @@ class IndexLoader:
         # Reuse the existing FAISSStore to read the index (single source of
         # truth for file paths / dimension). If dimension was auto-detected
         # it will match; if not, FAISS still reads the real dimension.
-        store = FAISSStore(dimesion=self.dimension)
+        store = FAISSStore(
+            dimesion=self.dimension,
+            store_path=Path(self.index_path).parent,
+        )
         store.load_index()
         store.validate_identity()
 
@@ -186,8 +200,8 @@ class IndexLoader:
 
 
 def get_index_loader(
-    index_path: str = DEFAULT_INDEX_PATH,
-    metadata_path: str = DEFAULT_METADATA_PATH,
+    index_path: str | os.PathLike | None = None,
+    metadata_path: str | os.PathLike | None = None,
     dimension: int = EMBEDDING_DIMENSION,
 ) -> IndexLoader:
 

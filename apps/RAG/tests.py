@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import socket
 import urllib.error
 import shutil
@@ -10,7 +11,7 @@ from unittest.mock import MagicMock, patch
 import faiss
 import numpy as np
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from apps.RAG.memory.short_term import ShortTermMemory
 from apps.RAG.memory.long_term import LongTermMemory
@@ -41,12 +42,87 @@ from apps.RAG.retrieval.filters import (
 )
 from apps.RAG.retrieval.query_embedder import generate_query_embedding
 from apps.RAG.vectorstore.faiss_store import FAISSStore
+from apps.RAG.vectorstore.index import VectorIndexer
+from apps.RAG.retrieval.loader import IndexLoader
 from apps.workspace.models import Chat, ChatMessage
 
 User = get_user_model()
 
 
 class RetrievalUnitTests(TestCase):
+    def test_faiss_store_indexer_and_loader_use_configured_path_outside_project_cwd(self):
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+
+        with (
+            tempfile.TemporaryDirectory() as store_directory,
+            tempfile.TemporaryDirectory() as other_cwd,
+        ):
+            original_cwd = Path.cwd()
+            store_path = Path(store_directory)
+            try:
+                with override_settings(VECTORSTORE_DIR=store_path):
+                    os.chdir(other_cwd)
+                    store = FAISSStore()
+                    indexer = VectorIndexer()
+                    indexer.add_embeddings(
+                        np.ones((1, EMBEDDING_DIMENSION), dtype=np.float32),
+                        [{"chunk_text": "Stored in the configured directory"}],
+                    )
+
+                    loader = IndexLoader()
+                    self.assertEqual(loader.get_index().ntotal, 1)
+                    self.assertEqual(
+                        loader.get_metadata()["0"]["chunk_text"],
+                        "Stored in the configured directory",
+                    )
+
+                self.assertTrue((store_path / "index.faiss").exists())
+                self.assertTrue((store_path / "metadata.json").exists())
+                self.assertEqual(store.store_path, str(store_path))
+                self.assertFalse(
+                    Path(other_cwd, "apps", "RAG", "vectorstore_data").exists()
+                )
+            finally:
+                os.chdir(original_cwd)
+
+    def test_chat_vector_purge_uses_configured_path_outside_project_cwd(self):
+        from apps.workspace.views import _purge_chat_document_vectors
+
+        with (
+            tempfile.TemporaryDirectory() as store_directory,
+            tempfile.TemporaryDirectory() as other_cwd,
+        ):
+            original_cwd = Path.cwd()
+            store_path = Path(store_directory)
+            index = faiss.IndexFlatL2(2)
+            index.add(np.asarray([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32))
+            faiss.write_index(index, str(store_path / "index.faiss"))
+            (store_path / "metadata.json").write_text(
+                json.dumps(
+                    {
+                        "0": {"user_id": 1, "chat_id": 10},
+                        "1": {"user_id": 2, "chat_id": 20},
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            try:
+                with override_settings(VECTORSTORE_DIR=store_path):
+                    os.chdir(other_cwd)
+                    _purge_chat_document_vectors(user_id=1, chat_id=10)
+
+                self.assertEqual(
+                    faiss.read_index(str(store_path / "index.faiss")).ntotal,
+                    1,
+                )
+                self.assertEqual(
+                    json.loads((store_path / "metadata.json").read_text(encoding="utf-8")),
+                    {"1": {"user_id": 2, "chat_id": 20}},
+                )
+            finally:
+                os.chdir(original_cwd)
+
     def test_query_embedder_rejects_empty_query(self):
         with self.assertRaisesRegex(EmbeddingError, "Cannot embed an empty query"):
             generate_query_embedding("   ")
@@ -868,18 +944,21 @@ class MultilingualRAGRegressionTests(TestCase):
             }
             metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
 
-            with (
-                patch.object(migrate_embeddings, "STORE_PATH", store_path),
-                patch.object(migrate_embeddings, "INDEX_PATH", index_path),
-                patch.object(migrate_embeddings, "METADATA_PATH", metadata_path),
-                patch.object(migrate_embeddings, "MANIFEST_PATH", manifest_path),
-                patch.object(
-                    migrate_embeddings,
-                    "get_embedding_model",
-                    return_value=FakeEmbeddingModel(),
-                ),
-            ):
-                migrate_embeddings._rebuild_existing_index()
+            with tempfile.TemporaryDirectory() as other_cwd:
+                original_cwd = Path.cwd()
+                try:
+                    with (
+                        override_settings(VECTORSTORE_DIR=store_path),
+                        patch.object(
+                            migrate_embeddings,
+                            "get_embedding_model",
+                            return_value=FakeEmbeddingModel(),
+                        ),
+                    ):
+                        os.chdir(other_cwd)
+                        migrate_embeddings._rebuild_existing_index()
+                finally:
+                    os.chdir(original_cwd)
 
             rebuilt = faiss.read_index(str(index_path))
             self.assertEqual(rebuilt.ntotal, 2)

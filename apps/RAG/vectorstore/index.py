@@ -4,6 +4,7 @@ import logging
 import numpy as np
 
 from .faiss_store import FAISSStore
+from .paths import get_vectorstore_path
 from apps.RAG.retrieval.exceptions import MetadataNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -38,7 +39,7 @@ class VectorIndexer:
         self.index = self.store.get_index()
         self.store.validate_identity()
 
-        self.metadata_path = "apps/RAG/vectorstore_data/metadata.json"
+        self.metadata_path = get_vectorstore_path("metadata.json")
 
     def add_embedding(self, embedding, metadata):
         """
