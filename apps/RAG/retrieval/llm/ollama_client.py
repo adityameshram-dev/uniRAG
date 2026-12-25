@@ -19,6 +19,14 @@ DEFAULT_BASE_URL = "http://localhost:11434"
 DEFAULT_MODEL = "qwen3:1.7b"
 DEFAULT_TIMEOUT = 90  # seconds
 
+DEFAULT_GENERATION_OPTIONS = {
+    "temperature": 0.2,
+    "top_p": 0.8,
+    "repeat_penalty": 1.15,
+    "num_predict": 180,
+    "num_ctx": 4096,
+}
+
 class OllamaClient:
 
     def __init__(
@@ -46,14 +54,20 @@ class OllamaClient:
         if timeout <= 0:
             raise ValueError("request_timeout must be greater than zero.")
 
+        generation_options = {
+            **DEFAULT_GENERATION_OPTIONS,
+            **options,
+        }
         payload = {
             "model": self.model,
             "prompt": prompt,
             "stream": False,
-            "options": options or {},
+            "options": generation_options,
         }
+
         if think is not None:
             payload["think"] = think
+
         body = json.dumps(payload).encode("utf-8")
 
         request = urllib.request.Request(

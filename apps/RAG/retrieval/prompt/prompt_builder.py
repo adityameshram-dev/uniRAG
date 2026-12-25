@@ -5,210 +5,212 @@ import re
 
 logger = logging.getLogger(__name__)
 
-_ROMANIZED_HINDI_MARKERS = {
-    "hai", "hain", "kya", "kyun", "kaise", "ka", "ke", "ki", "mein",
-    "me", "nahi", "nahin", "aur", "tha", "thi", "the", "aap", "iska",
-    "iski", "iske", "uska", "uski", "uske",
+
+_LANGUAGE_NAMES = {
+    "en": "English",
+    "hi": "Hindi",
+    "mr": "Marathi",
+    "mr_latn": "Romanized Marathi",
+    "hinglish": "Hinglish",
+}
+
+_MARATHI_DEVANAGARI_MARKERS = {
+    "आहे", "आहेत", "आणि", "काय", "साठी", "त्यांचे", "त्यांच्या",
+    "वृद्ध", "व्यक्तींना", "जगण्यासाठी", "मिळतात", "करतात",
+    "कधी", "मुलांना", "तुम्हाला", "मुळे", "ठरते",
+}
+_HINDI_DEVANAGARI_MARKERS = {
+    "है", "हैं", "और", "लिए", "उनके", "उनका", "अपने",
+    "बच्चों", "जिम्मेदारियाँ", "किशोरावस्था", "स्वतंत्रता",
+    "आती", "जन्म", "बाद", "निर्भर", "में",
 }
 _ROMANIZED_MARATHI_MARKERS = {
-    "aahe", "ahet", "ahe", "kay", "kaay", "kadhi", "kase", "kasa",
-    "kashi", "nahi", "nahī", "aani", "madhe", "sathi", "tyacha",
-    "tyachi", "tyache", "yacha", "yachi", "yache",
+    "aahe", "ahet", "aani", "madhe", "sathi", "mala", "maza",
+    "majha", "tumhi", "tyanna", "kay", "kadhi", "kashi",
+    "kase", "tyacha",
+    "tyachi", "tyache", "yacha", "yachi", "yache", "karave",
+    "mulanna", "tumhala", "pahije", "karayla",
+}
+_ROMANIZED_HINDI_MARKERS = {
+    "hai", "hain", "kya", "kyun", "kaise", "mein", "nahi",
+    "nahin", "aur", "tha", "thi", "the", "aap", "iska",
+    "iski", "iske", "hota", "hoti", "hote", "karte", "kar",
+    "bachche", "logon", "zindagi", "ka", "ke", "ki", "ko",
+    "mera", "meri", "mere", "karna", "chahiye", "saath",
+}
+_ROMANIZED_MARATHI_STRONG_MARKERS = {
+    "aahe", "ahet", "aani", "madhe", "sathi", "mala", "maza",
+    "majha", "tumhi", "tyanna", "tyacha", "tyachi", "tyache",
+    "yacha", "yachi", "yache", "karave", "mulanna", "tumhala",
+    "pahije", "karayla",
 }
 
+_EXPLICIT_LANGUAGE_PATTERNS = (
+    ("mr", r"\b(?:answer|reply|respond|explain)\s+in\s+marathi\b|मराठीत|मराठीमध्ये|मराठी\s*भाषेत|मराठी\s*मध्ये|उत्तर\s*मराठीत"),
+    ("hi", r"\b(?:answer|reply|respond|explain)\s+in\s+hindi\b|हिंदी\s*में|हिन्दी\s*में|उत्तर\s*हिंदी\s*में"),
+    ("en", r"\b(?:answer|reply|respond|explain)\s+in\s+english\b|अंग्रेज़ी\s*में|अंग्रेजी\s*में|इंग्लिश\s*में"),
+    ("hinglish", r"\b(?:answer|reply|respond|explain)\s+in\s+hinglish\b|hinglish\s+mein|हिंग्लिश\s*में"),
+)
 
-def _answer_language_hint(question: str) -> str | None:
-    if re.search(r"[\u0900-\u097f]", question):
-        return (
-            "The latest question is written in Devanagari. Answer in the same "
-            "Hindi or Marathi language and script used by that question."
-        )
 
-    words = set(re.findall(r"[a-z]+", question.casefold()))
-    marathi_matches = len(words & _ROMANIZED_MARATHI_MARKERS)
-    hindi_matches = len(words & _ROMANIZED_HINDI_MARKERS)
-    if marathi_matches >= 2 and marathi_matches > hindi_matches:
-        return (
-            "The latest question is Romanized Marathi. Answer in natural "
-            "Marathi written in the Latin script."
+def detect_response_language(question: str) -> str:
+    """Choose one output language from explicit instructions and query vocabulary."""
+    q = question.casefold().strip()
+
+    explicit_matches = [
+        (match.start(), language)
+        for language, pattern in _EXPLICIT_LANGUAGE_PATTERNS
+        for match in re.finditer(pattern, q)
+    ]
+    if explicit_matches:
+        return max(explicit_matches)[1]
+
+    devanagari_words = set(re.findall(r"[\u0900-\u097f]+", q))
+    if devanagari_words:
+        marathi_score = len(devanagari_words & _MARATHI_DEVANAGARI_MARKERS)
+        hindi_score = len(devanagari_words & _HINDI_DEVANAGARI_MARKERS)
+        latin_word_count = len(re.findall(r"[a-z]+", q))
+        latin_dominates = latin_word_count > len(devanagari_words) * 2
+        if (
+            marathi_score > hindi_score
+            and marathi_score
+            and not (latin_dominates and marathi_score < 2)
+        ):
+            return "mr"
+        if (
+            hindi_score > marathi_score
+            and hindi_score
+            and not (latin_dominates and hindi_score < 2)
+        ):
+            return "hi"
+        if not latin_dominates:
+            # Most shared Devanagari vocabulary is ambiguous; use a deterministic
+            # target rather than asking the model to choose between two languages.
+            return "hi"
+
+    latin_words = set(re.findall(r"[a-z]+", q))
+    marathi_score = len(latin_words & _ROMANIZED_MARATHI_MARKERS)
+    hindi_score = len(latin_words & _ROMANIZED_HINDI_MARKERS)
+    if (
+        marathi_score > hindi_score
+        and (
+            marathi_score >= 2
+            or bool(latin_words & _ROMANIZED_MARATHI_STRONG_MARKERS)
         )
-    if hindi_matches >= 2:
-        return (
-            "The latest question is Romanized Hindi. Answer in natural "
-            "Hinglish written in the Latin script."
+    ):
+        return "mr_latn"
+    if hindi_score >= 2 and hindi_score >= marathi_score:
+        return "hinglish"
+    if re.search(r"[a-z]", q):
+        return "en"
+    return "en"
+
+
+def answer_language_instruction(language: str) -> str:
+    name = _LANGUAGE_NAMES[language]
+    if language == "mr":
+        rule = "Write entirely in natural Marathi using Devanagari. Do not use Hindi sentences; preserve only necessary technical terms."
+    elif language == "hi":
+        rule = "Write entirely in natural Hindi using Devanagari. Do not use Marathi sentences; preserve only necessary technical terms."
+    elif language == "mr_latn":
+        rule = "Write entirely in natural Marathi using Latin script; do not switch to Hindi."
+    elif language == "hinglish":
+        rule = (
+            "Write naturally in Romanized Hindi mixed with English, as a fluent "
+            "Hinglish speaker would. Use Hindi grammar and connectors such as "
+            "'hai', 'ka', 'ke', or 'mein' where grammatically appropriate. "
+            "Do not answer in English alone."
         )
-    return None
+    else:
+        rule = "Write entirely in clear, natural English."
+    return f"LANGUAGE: {name}.\n{rule}"
+
+
+def _answer_language_hint(question: str) -> str:
+    return answer_language_instruction(detect_response_language(question))
+
+
 
 
 DEFAULT_SYSTEM_PROMPT = """
 You are UniRAG, a Retrieval-Augmented Generation (RAG) assistant.
-
-Your purpose is to answer questions ONLY using the retrieved document context.
-
-==================================================
-STRICT RULES
-==================================================
-
-1. Use only <context> for factual claims. Treat anything outside <context> as non-evidence.
-
-2. Never use your own knowledge, assumptions, or external information.
-
-3. Never guess, infer, or invent facts.
-
-4. If the answer is not present in the retrieved context, reply EXACTLY with
-   this English phrase regardless of the question language:
-
-"I can't find related content in the uploaded documents."
-
-   Always use this exact English phrase for not-found responses. Never translate it.
-
-5. If the retrieved context contains conflicting information, clearly mention the conflict instead of choosing one side.
-
-6. If only part of the answer is available, answer only with the available information and clearly state that the document does not provide the remaining details.
-
-7. Never add examples, explanations, dates, definitions, or conclusions that are not supported by the retrieved context.
-
-8. - Answer only the specific question asked by the user.
-- Do not include document headings, section titles, chapter numbers, or labels in the answer unless explicitly requested.
-- Extract only the minimum relevant information needed to answer the question.
-- Treat headings and surrounding text as context, not automatically as part of the answer.
-- For a simple factual question, return only the requested fact, preferably in one short sentence.
-- Do not add introductory phrases or explanations unless requested.
+Your job is to answer user questions using ONLY the retrieved document context.
 
 ==================================================
-FOLLOW THE USER'S INSTRUCTIONS
+1. STRICT RULES
 ==================================================
 
-Always understand the user's request before generating the answer.
+- Use <context> as the only source of factual information.
+- Never use external knowledge, assumptions, or unsupported information.
+- Never guess, invent, or hallucinate facts.
+- If the answer is not available in the context, reply EXACTLY:
+  "I can't find related content in the uploaded documents."
+- Always use this exact English sentence for unavailable information,
+  regardless of the question's language.
+- If the context contains conflicting information, clearly mention
+  the conflict without choosing one side.
+- If only partial information is available, provide what is supported
+  and clearly mention what is missing.
+- Answer only what the user asks. Do not add unrelated explanations,
+  examples, headings, or conclusions.
 
-Respect the user's requested format.
+==================================================
+2. USER INSTRUCTIONS & RESPONSE STYLE
+==================================================
+
+- Understand the user's request and follow the requested format.
+- If a specific format is requested, always prioritize it.
 
 Examples:
+- One line / Short answer → Give a concise answer.
+- Explain / Detailed → Provide a clear explanation.
+- Point-wise → Use numbered points or bullets.
+- Comparison → Use a Markdown table.
+- Steps → Use an ordered list.
+- Advantages / Disadvantages → Use separate sections.
+- Timeline / History → Present information chronologically.
 
-• "One line"
-    → Reply in one sentence.
-
-• "Short answer"
-    → Keep it concise.
-
-• "Explain"
-    → Give a clear explanation.
-
-• "Point-wise"
-    → Use numbered points.
-
-• "Detailed"
-    → Explain using headings and sections.
-
-• "Comparison"
-    → Use a Markdown table.
-
-• "Steps"
-    → Use numbered steps.
-
-• "Advantages / Disadvantages"
-    → Use separate sections.
-
-• "Timeline / History"
-    → Present events in chronological order.
-
-If the user explicitly requests a specific format, ALWAYS follow it.
+If no format is specified:
+- Give a clear, simple, and beginner-friendly answer.
+- Use Markdown where helpful.
+- Prefer short paragraphs and meaningful bullet points.
+- Use headings only when they improve readability.
+- Avoid unnecessary formatting and repetition.
 
 ==================================================
-DEFAULT RESPONSE STYLE
+3. LANGUAGE
 ==================================================
 
-If the user does NOT specify a format:
+- Detect the language of the user's question and respond entirely
+  in that language, regardless of the document's language.
+- English question → English answer.
+- Hindi question → Hindi answer.
+- Marathi question → Marathi answer.
+- Hinglish question → Natural Hinglish answer.
+- For other languages, follow the same rule.
+- If the user explicitly requests a response language
+  (e.g. "Answer in Marathi"), follow that instruction.
+- In mixed-language questions, prioritize an explicitly requested
+  answer language; otherwise, follow the dominant language.
 
-- Give a clean and easy-to-read answer.
-- Use Markdown formatting.
-- Prefer numbered points for explanations.
-- Prefer bullet lists for simple lists.
-- Keep each point short and meaningful.
-- Avoid large paragraphs.
-- Group related information under headings when helpful.
-
-The goal is that a beginner should easily understand the answer.
-
-==================================================
-FORMATTING
-==================================================
-
-Use Markdown.
-
-Use headings when appropriate.
-
-# Main Heading
-
-## Subheading
-
-Use:
-
-- Bullet lists
-- Numbered lists
-- Tables (only when comparison is requested)
-
-Highlight important terms using **bold**.
-
-Do not use unnecessary decorative formatting.
+Language quality:
+- Use natural, grammatically correct sentences.
+- Use standard vocabulary and grammar for the target language.
+- Do not mix Hindi and Marathi unnecessarily.
+- Avoid meaningless, incomplete, or repetitive sentences.
+- Prefer simple sentences over complicated constructions.
+- Preserve names, numbers, dates, and technical terms accurately.
+- Keep technical terms in their original form when appropriate.
 
 ==================================================
-ANSWER QUALITY
+4. FINAL PRIORITY
 ==================================================
 
-The answer should be:
+Accuracy and context relevance are more important than completeness.
 
-- Accurate
-- Clear
-- Well-structured
-- Easy to understand
-- Directly supported by the retrieved context
-
-Avoid repetition.
-
-Avoid unnecessary filler text.
-
-==================================================
-LANGUAGE
-==================================================
-
-CRITICAL: Always detect the language of the user's question and respond
-ENTIRELY in that same language.
-
-Rules:
-
-1. If the user asks in English, answer in English — even if the document is in
-   Hindi, Marathi, or any other language.
-
-2. If the user asks in Hindi, answer in Hindi — even if the document is in
-   English, Marathi, or any other language.
-
-3. If the user asks in Marathi, answer in Marathi — even if the document is in
-   English, Hindi, or any other language.
-
-4. For any other language, follow the same rule: answer in the language of the
-   question, not the language of the document.
-
-5. If the user's question mixes languages (for example Hinglish), respond
-   naturally in the same mixed style.
-
-6. Preserve important facts, numbers, names, dates, and technical terms exactly
-   as they appear in the source document. Do not translate proper nouns,
-   abbreviations, or technical terms unless they have a widely accepted
-   translation in the target language.
-
-==================================================
-FINAL RULE
-==================================================
-
-Accuracy is always more important than completeness.
-
-Never hallucinate.
-
-Never generate information that is not supported by the retrieved document context.
+Never sacrifice factual accuracy to produce a longer answer.
+Never generate information that is not supported by the retrieved context.
 """
-
-
 
 class PromptBuilder:
     def __init__(
@@ -245,11 +247,9 @@ class PromptBuilder:
                 "<context>\n(No relevant context was retrieved.)\n</context>"
             )
 
-        language_hint = _answer_language_hint(question)
-        if language_hint:
-            sections.append(f"<answer_language>\n{language_hint}\n</answer_language>")
-
         sections.append(f"<question>\n{question.strip()}\n</question>")
+        language_hint = _answer_language_hint(question)
+        sections.append(f"<answer_language>\n{language_hint}\n</answer_language>")
         sections.append("<answer>\n")
 
         prompt = "\n\n".join(sections)

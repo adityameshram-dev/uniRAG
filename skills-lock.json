@@ -35,6 +35,14 @@
       "source": "petrkindlmann/qa-skills",
       "sourceType": "github"
     },
+    "systematic-debugging": {
+      "commit": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+      "computedHash": "ceb6a7a4cb02402360846cd466df67a8c6eaa3c5b1e97d1b419b5ba2ceeb734c",
+      "ref": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b",
+      "skillPath": "skills/systematic-debugging/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
     "test-strategy": {
       "commit": "5087a3461d49da76b1e794d9b0bfbd23f38dc75b",
       "computedHash": "02136ba73e4c2af061792a2e5a135711aede9be3a15f2b777049f6e6af8d51f3",

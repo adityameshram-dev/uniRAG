@@ -18,6 +18,7 @@ from apps.RAG.memory.memory_retriever import MemoryRetriever
 from apps.RAG.memory.conversation import QueryRewriter, ConversationMemoryManager
 from apps.RAG.pipeline import run_rag_pipeline, answer_query
 from apps.RAG.retrieval.rag_service import RAGConfig, RAGService
+from apps.RAG.retrieval.rag_service import _answer_validation_issue
 from apps.RAG.retrieval.exceptions import (
     EmptyIndexError,
     EmbeddingError,
@@ -27,7 +28,10 @@ from apps.RAG.retrieval.exceptions import (
     LLMTimeoutError,
 )
 from apps.RAG.retrieval.llm.ollama_client import OllamaClient
-from apps.RAG.retrieval.prompt.prompt_builder import PromptBuilder
+from apps.RAG.retrieval.prompt.prompt_builder import (
+    PromptBuilder,
+    detect_response_language,
+)
 from apps.RAG.preprocessing.metadata import get_language
 from apps.RAG.retrieval.search import SimilaritySearcher
 from apps.RAG.retrieval.filters import (
@@ -476,6 +480,42 @@ class OllamaClientTests(TestCase):
 
 
 class MultilingualRAGRegressionTests(TestCase):
+    def test_response_language_detection_for_required_queries(self):
+        queries = (
+            ("किशोरावस्था में स्वतंत्रता के साथ कौन-सी जिम्मेदारियाँ आती हैं?", "hi"),
+            ("वृद्ध व्यक्तींना अर्थपूर्ण जीवन जगण्यासाठी कोणत्या गोष्टी मदत करतात?", "mr"),
+            ("What responsibilities do adults need to balance?", "en"),
+            ("Career choose karte time education aur abilities ka kya role hota hai?", "hinglish"),
+            ("Mala madat havi aahe.", "mr_latn"),
+            ("कृपया उत्तर हिंदी में दें।", "hi"),
+            ("What can younger generations learn from older adults? उत्तर मराठीत द्या.", "mr"),
+            ("जन्म के बाद बच्चे किन लोगों पर सबसे अधिक निर्भर रहते हैं? Answer in English.", "en"),
+        )
+        for question, expected_language in queries:
+            with self.subTest(question=question):
+                self.assertEqual(
+                    detect_response_language(question),
+                    expected_language,
+                )
+
+    def test_answer_validation_catches_corruption_without_rejecting_short_answers(self):
+        self.assertIsNone(_answer_validation_issue("होय.", "mr"))
+        self.assertEqual(
+            _answer_validation_issue(
+                "वृद्ध व्यक्तींना अनुभव मदत करतो, जैसा कि अपने जीवन में.",
+                "mr",
+            ),
+            "Hindi and Marathi are mixed",
+        )
+        self.assertEqual(
+            _answer_validation_issue("उत्तर अपूर्ण आहे आणि", "mr"),
+            "incomplete ending",
+        )
+        self.assertEqual(
+            _answer_validation_issue("माहिती निर्", "mr"),
+            "incomplete ending",
+        )
+
     def test_metadata_detection_does_not_mark_marathi_as_english(self):
         marathi = "मराठी भाषा सुंदर आहे आणि येथे काय आहे. हे उदाहरण मराठीमध्ये आहे."
         self.assertEqual(get_language(None, marathi), "marathi")
@@ -568,14 +608,118 @@ class MultilingualRAGRegressionTests(TestCase):
         )
         self.assertIn(question, prompt)
         self.assertIn("not as factual evidence", prompt)
-        self.assertIn("Use only <context> for factual claims", prompt)
-        self.assertIn("same Hindi or Marathi language", prompt)
+        self.assertIn("Use <context> as the only source of factual information", prompt)
+        self.assertIn("LANGUAGE: Marathi", prompt)
+        self.assertIn("Do not use Hindi sentences", prompt)
+        self.assertLess(prompt.index("</question>"), prompt.index("<answer_language>"))
+        self.assertLess(prompt.index("<answer_language>"), prompt.index("<answer>"))
 
         romanized_prompt = PromptBuilder().build(
             "Aavedan ki aakhri tareekh kya hai?",
             "The application deadline is 15 August 2025.",
         )
-        self.assertIn("Romanized Hindi", romanized_prompt)
+        self.assertIn("LANGUAGE: Hinglish", romanized_prompt)
+        self.assertIn("Do not answer in English alone", romanized_prompt)
+
+    def test_rewritten_search_query_does_not_override_prompt_language(self):
+        service = RAGService()
+        service.searcher.search = MagicMock(return_value=([[0.1]], [[0]]))
+        service.metadata_retriever.retrieve = MagicMock(
+            return_value=[
+                {
+                    "chunk_text": "Older adults share experience.",
+                    "file_name": "older-adults.pdf",
+                }
+            ]
+        )
+        service._generate_answer = MagicMock(return_value="ज्येष्ठांचा अनुभव महत्त्वाचा आहे.")
+        service.prompt_builder = MagicMock(wraps=PromptBuilder())
+        memory_manager = MagicMock()
+        memory_manager.get_memory_context.return_value = {
+            "rewritten_query": "What can generations learn from older people?",
+            "combined_memory_prompt": "Earlier preference: concise answers.",
+        }
+        question = "What can younger generations learn from older adults? उत्तर मराठीत द्या."
+
+        result = run_rag_pipeline(
+            query=question,
+            config=RAGConfig(),
+            rag_service=service,
+            memory_manager=memory_manager,
+        )
+
+        self.assertEqual(result["search_query"], "What can generations learn from older people?")
+        prompt = service.prompt_builder.build.call_args.kwargs
+        self.assertEqual(prompt["question"], question)
+        self.assertIn("LANGUAGE: Marathi", service._generate_answer.call_args.args[0])
+
+    @patch(
+        "apps.RAG.retrieval.rag_service.generate_query_embedding",
+        return_value=[0.0] * 1024,
+    )
+    def test_memory_disabled_generation_uses_original_question_language(self, _embed):
+        client = MagicMock()
+        client.generate.return_value = "वृद्धांना कुटुंबाचे प्रेम आणि सामाजिक सहभाग मदत करतात."
+        service = RAGService(ollama_client=client)
+        service.loader.ensure_fresh = MagicMock()
+        service.searcher.search = MagicMock(return_value=([[0.1]], [[0]]))
+        service.metadata_retriever.retrieve = MagicMock(
+            return_value=[
+                {
+                    "chunk_text": "Family relationships and social participation help older adults.",
+                    "file_name": "older-adults.pdf",
+                }
+            ]
+        )
+        question = "What can younger generations learn from older adults? उत्तर मराठीत द्या."
+
+        result = service.answer(question, config=RAGConfig(), use_memory=False)
+
+        self.assertEqual(
+            result["answer"],
+            "वृद्धांना कुटुंबाचे प्रेम आणि सामाजिक सहभाग मदत करतात.",
+        )
+        self.assertIn("LANGUAGE: Marathi", client.generate.call_args.args[0])
+        self.assertIn(question, client.generate.call_args.args[0])
+
+    def test_corrupt_answer_is_retried_once_with_explicit_language(self):
+        service = RAGService()
+        service._generate_answer = MagicMock(
+            side_effect=[
+                "Life experience and knowledge, life experience and knowledge.",
+                "ज्येष्ठांचा अनुभव आणि ज्ञान तरुणांना मार्गदर्शन करतात.",
+            ]
+        )
+
+        answer = service._generate_validated_answer(
+            "base prompt",
+            "ज्येष्ठ व्यक्तींना काय मदत होते?",
+            RAGConfig(),
+        )
+
+        self.assertEqual(
+            answer,
+            "ज्येष्ठांचा अनुभव आणि ज्ञान तरुणांना मार्गदर्शन करतात.",
+        )
+        self.assertEqual(service._generate_answer.call_count, 2)
+        self.assertIn("LANGUAGE: Marathi", service._generate_answer.call_args.args[0])
+
+    def test_repeated_corrupt_answer_returns_safe_fallback_after_one_retry(self):
+        repeated = "Life experience and knowledge, life experience and knowledge."
+        service = RAGService()
+        service._generate_answer = MagicMock(return_value=repeated)
+
+        answer = service._generate_validated_answer(
+            "base prompt",
+            "What helps older adults?",
+            RAGConfig(),
+        )
+
+        self.assertEqual(
+            answer,
+            "I couldn't generate a reliable answer from the uploaded documents.",
+        )
+        self.assertEqual(service._generate_answer.call_count, 2)
 
     @patch(
         "apps.RAG.retrieval.query_embedder.generate_query_embedding",
@@ -625,7 +769,10 @@ class MultilingualRAGRegressionTests(TestCase):
             think=False,
             request_timeout=180,
             temperature=0.1,
+            top_p=0.8,
+            repeat_penalty=1.15,
             num_predict=128,
+            num_ctx=4096,
         )
 
     def test_faiss_manifest_rejects_unknown_or_different_embedding_identity(self):

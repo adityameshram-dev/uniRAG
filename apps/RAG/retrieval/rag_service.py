@@ -35,7 +35,11 @@ from apps.RAG.retrieval.filters import apply_filters
 from apps.RAG.retrieval.loader import IndexLoader, get_index_loader
 from apps.RAG.retrieval.llm.ollama_client import OllamaClient, get_ollama_client
 from apps.RAG.retrieval.metadata_retriever import MetadataRetriever
-from apps.RAG.retrieval.prompt.prompt_builder import PromptBuilder
+from apps.RAG.retrieval.prompt.prompt_builder import (
+    PromptBuilder,
+    answer_language_instruction,
+    detect_response_language,
+)
 from apps.RAG.retrieval.query_embedder import generate_query_embedding
 from apps.RAG.retrieval.reranker import RerankerPipeline, noop_reranker
 from apps.RAG.retrieval.search import SimilaritySearcher
@@ -47,6 +51,9 @@ logger = logging.getLogger(__name__)
 # the "no result" cases — it never leaks chat ids, vector ids, FAISS, embeddings
 # or any other internal retrieval detail.
 NO_RESULT_MESSAGE = "I can't find related content in the uploaded documents."
+GENERATION_FAILURE_MESSAGE = (
+    "I couldn't generate a reliable answer from the uploaded documents."
+)
 
 
 def _env_int(name: str, default: int, minimum: int) -> int:
@@ -155,6 +162,73 @@ def is_no_answer(text: str) -> bool:
     return any(phrase in normalized for phrase in _NO_ANSWER_PHRASES)
 
 
+def _answer_validation_issue(answer: str, language: str) -> str | None:
+    """Return a reason when generation is empty, incomplete, or clearly corrupted."""
+    if not answer or not answer.strip():
+        return "empty response"
+
+    normalized = re.sub(r"\s+", " ", answer).strip().casefold()
+    sentences = [
+        sentence.strip(" \t\r\n\"'`")
+        for sentence in re.split(r"(?<=[.!?।])\s+", normalized)
+        if sentence.strip(" \t\r\n\"'`")
+    ]
+    if len(sentences) != len(set(sentences)):
+        return "repeated sentence"
+
+    tokens = re.findall(r"[a-z]+|[\u0900-\u097f]+", normalized)
+    phrase_counts: dict[tuple[str, ...], int] = {}
+    for start in range(max(0, len(tokens) - 3)):
+        phrase = tuple(tokens[start:start + 4])
+        phrase_counts[phrase] = phrase_counts.get(phrase, 0) + 1
+        if phrase_counts[phrase] > 1:
+            return "repeated phrase"
+
+    if (
+        re.search(r"(?:[,;:—-]|\.{2,}|…|\u094d)\s*$", normalized)
+        or re.search(
+            r"\b(?:and|or|but|because|with|although|while|if)\s*$"
+            r"|(?:और|तथा|आणि|पण|कारण|परंतु)\s*$",
+            normalized,
+        )
+    ):
+        return "incomplete ending"
+
+    words = set(tokens)
+    marathi_hits = len(words & {
+        "आहे", "आहेत", "आणि", "साठी", "त्यांचे", "त्यांच्या",
+        "वृद्ध", "व्यक्तींना", "मिळतात", "करतात",
+    })
+    hindi_hits = len(words & {
+        "है", "हैं", "और", "लिए", "उनके", "उनका", "अपने",
+        "अपना", "बच्चों", "होता", "होती", "करते", "चाहिए",
+        "जैसा", "जैसे", "कि", "में",
+    })
+    if language in {"mr", "hi"} and marathi_hits >= 2 and hindi_hits >= 2:
+        return "Hindi and Marathi are mixed"
+
+    romanized_hindi_hits = len(words & {
+        "hai", "hain", "kya", "kaise", "mein", "aur", "nahi",
+        "tha", "thi", "hota", "hoti", "karte", "karna", "chahiye",
+        "ko", "ke", "saath",
+    })
+    romanized_marathi_hits = len(words & {
+        "aahe", "ahet", "aani", "madhe", "sathi", "mala",
+        "tumhi", "tyanna", "pahije",
+    })
+    if language == "hinglish" and romanized_hindi_hits < 2:
+        return "Hinglish response has no clear Hindi component"
+    if language == "mr_latn" and romanized_marathi_hits == 0:
+        return "Romanized Marathi response has no clear Marathi component"
+    if language == "en":
+        devanagari_count = sum(bool(re.fullmatch(r"[\u0900-\u097f]+", word)) for word in tokens)
+        latin_count = sum(bool(re.fullmatch(r"[a-z]+", word)) for word in tokens)
+        if devanagari_count >= 2 and devanagari_count > latin_count:
+            return "English response is predominantly in Devanagari"
+
+    return None
+
+
 
 @dataclass
 class RAGConfig:
@@ -183,8 +257,17 @@ class RAGConfig:
     ollama_temperature: float = field(
         default_factory=lambda: _env_float("UNIRAG_OLLAMA_TEMPERATURE", 0.2, 0.0)
     )
+    ollama_top_p: float = field(
+        default_factory=lambda: _env_float("UNIRAG_OLLAMA_TOP_P", 0.8, 0.0)
+    )
+    ollama_repeat_penalty: float = field(
+        default_factory=lambda: _env_float("UNIRAG_OLLAMA_REPEAT_PENALTY", 1.15, 1.0)
+    )
     ollama_num_predict: int = field(
-        default_factory=lambda: _env_int("UNIRAG_OLLAMA_NUM_PREDICT", 512, 1)
+        default_factory=lambda: _env_int("UNIRAG_OLLAMA_NUM_PREDICT", 180, 1)
+    )
+    ollama_num_ctx: int = field(
+        default_factory=lambda: _env_int("UNIRAG_OLLAMA_NUM_CTX", 4096, 1)
     )
     user_id: int | None = None
     chat_id: int | None = None
@@ -315,7 +398,7 @@ class RAGService:
 
         # 8. Ask the LLM.
         if context.strip():
-            answer = self._generate_answer(prompt, config)
+            answer = self._generate_validated_answer(prompt, query, config)
             timings["llm"] = round(self._llm_elapsed, 4) if hasattr(self, "_llm_elapsed") else 0.0
         else:
             answer = NO_RESULT_MESSAGE
@@ -379,11 +462,56 @@ class RAGService:
                 think=config.ollama_think,
                 request_timeout=config.ollama_timeout,
                 temperature=config.ollama_temperature,
+                top_p=config.ollama_top_p,
+                repeat_penalty=config.ollama_repeat_penalty,
                 num_predict=config.ollama_num_predict,
+                num_ctx=config.ollama_num_ctx,
             )
         finally:
             self._llm_elapsed = time.perf_counter() - t0
         return answer
+
+    def _generate_validated_answer(
+        self,
+        prompt: str,
+        question: str,
+        config: RAGConfig,
+    ) -> str:
+        language = detect_response_language(question)
+        answer = self._generate_answer(prompt, config)
+        if is_no_answer(answer):
+            return answer
+
+        issue = _answer_validation_issue(answer, language)
+        if issue is None:
+            return answer
+
+        logger.warning(
+            "Generated answer failed validation (%s); retrying once in %s.",
+            issue,
+            language,
+        )
+        prompt_prefix, answer_tag, _ = prompt.rpartition("<answer>")
+        if not answer_tag:
+            prompt_prefix = prompt
+        retry_prompt = (
+            f"{prompt_prefix.rstrip()}\n\n<answer_language_retry>\n"
+            "Regenerate the answer from the retrieved context only. "
+            "Give one complete, concise response without repeated phrases. "
+            f"{answer_language_instruction(language)}\n"
+            "</answer_language_retry>\n<answer>\n"
+        )
+        retry_answer = self._generate_answer(retry_prompt, config)
+        if is_no_answer(retry_answer):
+            return retry_answer
+        retry_issue = _answer_validation_issue(retry_answer, language)
+        if retry_issue is not None:
+            logger.warning(
+                "Retry answer failed validation (%s); returning safe fallback.",
+                retry_issue,
+            )
+            return GENERATION_FAILURE_MESSAGE
+        return retry_answer
 
     @staticmethod
     def _build_sources(records: list[dict[str, Any]]) -> list[dict[str, Any]]:

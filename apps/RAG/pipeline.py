@@ -355,6 +355,7 @@ def run_rag_pipeline(
     from apps.RAG.retrieval.rag_service import (
         RAGConfig,
         RAGService,
+        GENERATION_FAILURE_MESSAGE,
         NO_RESULT_MESSAGE,
         is_no_answer,
     )
@@ -573,7 +574,11 @@ def run_rag_pipeline(
             context=calculation_context,
             memory=memory_prompt,
         )
-        answer = rag_service._generate_answer(analysis_prompt, config)
+        answer = rag_service._generate_validated_answer(
+            analysis_prompt,
+            query,
+            config,
+        )
         timings["llm"] = (
             round(rag_service._llm_elapsed, 4)
             if hasattr(rag_service, "_llm_elapsed")
@@ -583,7 +588,7 @@ def run_rag_pipeline(
         answer = structured_answer
         timings["llm"] = 0.0
     elif doc_context.strip():
-        answer = rag_service._generate_answer(prompt, config)
+        answer = rag_service._generate_validated_answer(prompt, query, config)
         timings["llm"] = round(rag_service._llm_elapsed, 4) if hasattr(rag_service, "_llm_elapsed") else 0.0
     else:
         answer = NO_RESULT_MESSAGE
@@ -598,7 +603,11 @@ def run_rag_pipeline(
         records = []
 
     # 8. Save Conversation + Important Memory
-    if use_memory and memory_manager is not None:
+    if (
+        use_memory
+        and memory_manager is not None
+        and answer != GENERATION_FAILURE_MESSAGE
+    ):
         try:
             memory_manager.save_turn(
                 user_query=query,

@@ -218,7 +218,17 @@ The RAG service reads these optional environment variables:
 | `UNIRAG_OLLAMA_REWRITE_TIMEOUT` | `15` | Follow-up query rewrite timeout, in seconds |
 | `UNIRAG_OLLAMA_THINK` | `false` | Ollama `think` API field; use `auto` to omit it |
 | `UNIRAG_OLLAMA_TEMPERATURE` | `0.2` | Answer-generation temperature |
-| `UNIRAG_OLLAMA_NUM_PREDICT` | `512` | Maximum generated answer tokens |
+| `UNIRAG_OLLAMA_TOP_P` | `0.8` | Nucleus sampling threshold |
+| `UNIRAG_OLLAMA_REPEAT_PENALTY` | `1.15` | Penalty for repeated tokens |
+| `UNIRAG_OLLAMA_NUM_PREDICT` | `180` | Maximum generated answer tokens |
+| `UNIRAG_OLLAMA_NUM_CTX` | `4096` | Ollama context window |
+
+Response language is selected from the original question, with an explicit
+language instruction taking priority over memory and rewritten retrieval
+queries. Repeated, incomplete, or clearly mixed-language generations receive
+one stricter retry; if that remains invalid, the service returns a separate
+safe generation-failure message. The exact no-result message remains reserved
+for questions that cannot be answered from the uploaded documents.
 
 For example, in PowerShell:
 
