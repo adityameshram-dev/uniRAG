@@ -1120,6 +1120,20 @@ body {
     margin: 8px 0 0;
 }
 
+.analysis-mode-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 0 0 4px;
+    color: var(--text-dim);
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.analysis-mode-toggle input {
+    accent-color: var(--violet);
+}
+
 @media (max-width: 640px) {
     .topbar {
         padding: 10px 12px;

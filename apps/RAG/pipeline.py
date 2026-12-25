@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import re
 from typing import Any
@@ -88,6 +89,9 @@ def process_pdf_chunks(pages, extension):
     ]
     bounds = list(zip(page_starts, page_ends))
 
+    if "[TABLE START]" in combined:
+        return _process_pdf_chunks_with_tables(combined, bounds, extension)
+
     documents = PDF_PAGE_CHUNKER.create_documents([combined])
 
     if not documents:
@@ -121,6 +125,53 @@ def process_pdf_chunks(pages, extension):
         )
 
     logger.info("Page-aware PDF chunking: %d chunks from %d pages.", len(payloads), len(pages))
+    return payloads
+
+
+def _process_pdf_chunks_with_tables(combined, bounds, extension):
+    """Keep structured PDF table rows intact while retaining prose chunking."""
+    table_pattern = re.compile(r"\[TABLE START\].*?\[TABLE END\]", re.DOTALL)
+    table_chunk_size = CHUNK_CONFIG[extension]["chunk_size"]
+    payloads = []
+    position = 0
+
+    def add_payload(text, start, end):
+        page_start = None
+        page_end = None
+        for page_number, (lo, hi) in enumerate(bounds, start=1):
+            if start < hi and end > lo:
+                if page_start is None:
+                    page_start = page_number
+                page_end = page_number
+        payloads.append({
+            "text": text,
+            "page_start": page_start,
+            "page_end": page_end,
+        })
+
+    def add_prose_chunks(prose, offset):
+        for document in PDF_PAGE_CHUNKER.create_documents([prose]):
+            text = document.page_content.strip()
+            if not text:
+                continue
+            start = offset + int(document.metadata.get("start_index", 0) or 0)
+            add_payload(text, start, start + len(text))
+
+    for match in table_pattern.finditer(combined):
+        prose = combined[position:match.start()]
+        if prose.strip():
+            add_prose_chunks(prose, position)
+
+        table_chunks = _chunk_docx_table(match.group(), table_chunk_size)
+        for chunk in table_chunks:
+            add_payload(chunk, match.start(), match.end())
+        position = match.end()
+
+    trailing_prose = combined[position:]
+    if trailing_prose.strip():
+        add_prose_chunks(trailing_prose, position)
+
+    logger.info("Page-aware PDF table chunking: %d chunks.", len(payloads))
     return payloads
 
 
@@ -162,6 +213,10 @@ def process_docx_chunks(text, chunk_size, overlap):
 def _chunk_docx_table(table_text, chunk_size):
     lines = [line.strip() for line in table_text.splitlines() if line.strip()]
     header = next((line for line in lines if line.startswith("Header:")), None)
+    table_name = next(
+        (line for line in lines if re.fullmatch(r"Table\s+[^:]+:", line, re.IGNORECASE)),
+        None,
+    )
     rows = [line for line in lines if line.startswith("Row ")]
 
     if header is None and rows:
@@ -178,7 +233,7 @@ def _chunk_docx_table(table_text, chunk_size):
     if header is None:
         return createchunks(table_text, chunk_size, CHUNK_CONFIG[".docx"]["chunk_overlap"])
 
-    prefix = "[TABLE START]\n" + header
+    prefix = "\n".join(part for part in ("[TABLE START]", table_name, header) if part)
     suffix = "[TABLE END]"
     chunks = []
     current_rows = []
@@ -307,7 +362,10 @@ def run_rag_pipeline(
     from apps.RAG.retrieval.filters import apply_filters
     from apps.RAG.retrieval.exceptions import EmptyIndexError
     from apps.RAG.retrieval.table_analysis import (
+        analyze_tables,
         analyze_table_question,
+        has_extracted_table,
+        is_general_analysis_question,
         is_table_analysis_question,
     )
 
@@ -358,8 +416,43 @@ def run_rag_pipeline(
     distances = None
     indices = None
     structured_answer = None
+    analysis_result = None
+    analysis_records: list[dict[str, Any]] = []
 
-    if is_table_analysis_question(query):
+    if config.analysis_mode and is_general_analysis_question(query):
+        rag_service.loader.ensure_fresh()
+        metadata = rag_service.loader.get_metadata()
+        scoped_tables = [
+            record
+            for record in metadata.values()
+            if isinstance(record, dict)
+            and has_extracted_table(record)
+        ]
+        merged_filters: dict[str, Any] = dict(config.filters)
+        if config.user_id is not None:
+            merged_filters["user_id"] = config.user_id
+        if config.chat_id is not None:
+            merged_filters["chat_id"] = config.chat_id
+        scoped_tables = apply_filters(scoped_tables, merged_filters or None)
+        analysis_result = analyze_tables(query, scoped_tables)
+        if analysis_result is not None:
+            source_filename = analysis_result["source"].get("filename")
+            source_table = analysis_result["source"].get("table_name")
+            analysis_records = [
+                rag_service.metadata_retriever._build_record(int(vector_id), record)
+                for vector_id, record in metadata.items()
+                if isinstance(record, dict)
+                and has_extracted_table(record)
+                and record in scoped_tables
+                and record.get("filename") == source_filename
+                and (
+                    source_table is None
+                    or (record.get("table_name") or record.get("table_title")) is None
+                    or (record.get("table_name") or record.get("table_title")) == source_table
+                )
+            ]
+
+    if not config.analysis_mode and is_table_analysis_question(query):
         rag_service.loader.ensure_fresh()
         metadata = rag_service.loader.get_metadata()
         scoped_metadata = [
@@ -431,10 +524,26 @@ def run_rag_pipeline(
             logger.info("No document vectors found for this query.")
             records = []
 
+    if analysis_records:
+        combined_records: list[dict[str, Any]] = []
+        seen_chunk_ids: set[Any] = set()
+        for record in [*records, *analysis_records]:
+            chunk_id = record.get("chunk_id")
+            if chunk_id is not None:
+                if chunk_id in seen_chunk_ids:
+                    continue
+                seen_chunk_ids.add(chunk_id)
+            combined_records.append(record)
+        records = combined_records
+
     # 5. Retrieved Documents + Relevant Memory Context
     rag_service.context_builder.max_chars = config.max_context_chars
     rag_service.context_builder.include_metadata = config.include_context_metadata
-    doc_context = "" if structured_answer is not None else rag_service.context_builder.build(records)
+    doc_context = (
+        ""
+        if structured_answer is not None or analysis_result is not None
+        else rag_service.context_builder.build(records)
+    )
 
     prompt = rag_service.prompt_builder.build(
         question=query,
@@ -444,7 +553,33 @@ def run_rag_pipeline(
 
     # Memory can resolve references and preferences, but only document
     # evidence may support an answer.
-    if structured_answer is not None:
+    if analysis_result is not None:
+        calculation_context = (
+            "The following values were computed from the uploaded table using "
+            "validated Python analysis. Explain the result clearly, and do not "
+            "invent or alter values:\n"
+            + json.dumps(
+                {
+                    "source": analysis_result["source"],
+                    "query_plan": analysis_result["query_plan"],
+                    "calculation": analysis_result["result"],
+                },
+                ensure_ascii=False,
+                allow_nan=False,
+            )
+        )
+        analysis_prompt = rag_service.prompt_builder.build(
+            question=query,
+            context=calculation_context,
+            memory=memory_prompt,
+        )
+        answer = rag_service._generate_answer(analysis_prompt, config)
+        timings["llm"] = (
+            round(rag_service._llm_elapsed, 4)
+            if hasattr(rag_service, "_llm_elapsed")
+            else 0.0
+        )
+    elif structured_answer is not None:
         answer = structured_answer
         timings["llm"] = 0.0
     elif doc_context.strip():
@@ -489,6 +624,8 @@ def run_rag_pipeline(
     }
     if config.include_timings:
         result["timings"] = timings
+    if analysis_result is not None:
+        result["analysis"] = analysis_result
 
     return result
 

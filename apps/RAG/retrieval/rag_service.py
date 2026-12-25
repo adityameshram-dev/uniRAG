@@ -188,6 +188,7 @@ class RAGConfig:
     )
     user_id: int | None = None
     chat_id: int | None = None
+    analysis_mode: bool = False
     filters: dict[str, Any] = field(default_factory=dict)
     include_timings: bool = True
 

@@ -2,13 +2,17 @@ import pymupdf
 from pathlib import Path
 
 
-def _table_to_text(rows) -> str:
+def _table_to_text(rows, table_name: str) -> str:
     """Convert a PDF table into readable text for RAG."""
     if not rows:
         return ""
 
     cleaned_rows = [
-        [str(cell).strip() if cell is not None else "" for cell in row]
+        [
+            str(cell).replace("\r", " ").replace("\n", " ").strip()
+            if cell is not None else ""
+            for cell in row
+        ]
         for row in rows
     ]
 
@@ -19,29 +23,23 @@ def _table_to_text(rows) -> str:
     if not cleaned_rows:
         return ""
 
-    headers = cleaned_rows[0]
-    lines = []
-
-    # Preserve column headings and their corresponding values.
-    if len(headers) > 1 and all(headers):
-        for row in cleaned_rows[1:]:
-            values = [
-                f"{headers[i]}: {value}"
-                for i, value in enumerate(row)
-                if i < len(headers) and value
-            ]
-            if values:
-                lines.append(" | ".join(values))
-    else:
-        lines = [" | ".join(row) for row in cleaned_rows]
-
-    if lines:
-        return (
-            "Table columns: " + " | ".join(headers)
-            + "\n" + "\n".join(lines)
-        )
-
-    return "Table: " + " | ".join(headers)
+    width = max(len(row) for row in cleaned_rows)
+    headers = [
+        cell or f"Column {index}"
+        for index, cell in enumerate(cleaned_rows[0] + [""] * (width - len(cleaned_rows[0])), start=1)
+    ]
+    lines = [
+        "[TABLE START]",
+        f"{table_name}:",
+        "Header: " + " | ".join(headers),
+    ]
+    lines.extend(
+        f"Row {row_number}: "
+        + " | ".join(row + [""] * (width - len(row)))
+        for row_number, row in enumerate(cleaned_rows[1:], start=1)
+    )
+    lines.append("[TABLE END]")
+    return "\n".join(lines)
 
 
 def _extract_page_with_tables(page) -> str:
@@ -82,59 +80,10 @@ def _extract_page_with_tables(page) -> str:
 
 
     for index, table in enumerate(tables, start=1):
-    # Read original PDF words with their coordinates.
-    # This preserves decimal points that table.extract() loses.
-        bx0, by0, bx1, by1 = table.bbox
-
-        words = [
-            word
-            for word in page.get_text("words")
-            if (
-                bx0 <= (word[0] + word[2]) / 2 <= bx1
-                and by0 <= (word[1] + word[3]) / 2 <= by1
-            )
-        ]
-
-        # Group words by their vertical position (table rows).
-        words.sort(key=lambda word: (word[1], word[0]))
-
-        rows = []
-
-        for word in words:
-            x0, y0, x1, y1, text = word[:5]
-            center_y = (y0 + y1) / 2
-
-            # Words on the same line belong to the same row.
-            matching_row = None
-
-            for row in rows:
-                if abs(row["center_y"] - center_y) <= 3:
-                    matching_row = row
-                    break
-
-            if matching_row is None:
-                matching_row = {
-                    "center_y": center_y,
-                    "words": [],
-                }
-                rows.append(matching_row)
-
-            matching_row["words"].append(word)
-
-        # Keep columns in their original left-to-right order.
-        reconstructed_rows = []
-
-        for row in rows:
-            row_words = sorted(row["words"], key=lambda word: word[0])
-            reconstructed_rows.append([
-                word[4] for word in row_words
-            ])
-
-        # Convert reconstructed rows into RAG-friendly text.
-        table_text = _table_to_text(reconstructed_rows)
+        table_text = _table_to_text(table.extract(), f"Table {index}")
 
         if table_text:
-            parts.append(f"Table {index}:\n{table_text}")
+            parts.append(table_text)
 
 
 

@@ -444,6 +444,7 @@ uploadRows.forEach(row => {
 const chatForm = document.getElementById("chatForm");
 const chatInput = document.getElementById("chatInput");
 const sendBtn = document.querySelector(".btn-send");
+const analysisModeToggle = document.getElementById("analysisMode");
 function autoResizeChatInput() {
     const maxHeight = 180;
     const minHeight = 22;
@@ -684,6 +685,7 @@ function askQuestion(question) {
     const formData = new FormData();
     formData.append("question", question);
     formData.append("top_k", "5");
+    formData.append("analysis_mode", analysisModeToggle.checked ? "on" : "off");
 
     if (state.currentChatId) {
         formData.append("chat_id", state.currentChatId);

@@ -28,6 +28,15 @@ This project is intended to demonstrate a complete offline RAG workflow from fil
 - Retrieval across all indexed documents
 - Context-aware answer generation using local models
 - Django-based web interface for user interaction
+- Optional table analysis for extracted structured data
+
+### Optional table analysis
+
+Enable **Analysis Mode** in the chat input to run supported table questions
+against complete, chat-scoped extracted table data. UniRAG detects columns
+dynamically, performs calculations with Pandas, and uses the local Ollama model
+only to explain the computed results. With the mode off, the existing chat/RAG
+behavior is retained.
 
 ## Tech Stack
 

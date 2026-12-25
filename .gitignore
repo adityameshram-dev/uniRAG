@@ -43,6 +43,7 @@ apps/RAG/vectorstore_data/
 /build/
 /dist/
 *.spec
+unirag.ico
 
 # Python environment
 .venv/
@@ -55,6 +56,7 @@ __pycache__/
 .env
 test_multilingual.py
 test_table_analysis.py
+!apps/RAG/test_table_analysis.py
 create_test_user.py
 migrate_embeddings.py
 _id_check.py

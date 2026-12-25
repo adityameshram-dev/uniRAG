@@ -36,23 +36,28 @@ def footer(text):
 
 
 def broke_line_wrapping(text):
-    lines = text.split("\n")
-    result = []
+    parts = re.split(r"(\[TABLE START\].*?\[TABLE END\])", text, flags=re.DOTALL)
 
-    for line in lines:
-        line = line.strip()
+    for index, part in enumerate(parts):
+        if index % 2:
+            parts[index] = "\n".join(line.strip() for line in part.split("\n"))
+            continue
 
-        if not line:
-            result.append("")
-        else:
-            result.append(line)
+        lines = part.split("\n")
+        result = []
 
-    text = "\n".join(result)
+        for line in lines:
+            line = line.strip()
 
-    # Merge only single newlines
-    text = re.sub(r'(?<!\n)\n(?!\n)', ' ', text)
+            if not line:
+                result.append("")
+            else:
+                result.append(line)
 
-    return text
+        prose = "\n".join(result)
+        parts[index] = re.sub(r'(?<!\n)\n(?!\n)', ' ', prose)
+
+    return "".join(parts)
 
 
 def preserve_paragraphs(text):

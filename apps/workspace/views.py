@@ -293,6 +293,15 @@ def chat(request):
             {"success": False, "error": "No question provided."},
             status=400,
         )
+
+    analysis_mode_raw = (request.POST.get("analysis_mode") or "off").strip().casefold()
+    if analysis_mode_raw not in {"on", "off", "true", "false", "1", "0", "yes", "no"}:
+        return JsonResponse(
+            {"success": False, "error": "analysis_mode must be on or off."},
+            status=400,
+        )
+    analysis_mode = analysis_mode_raw in {"on", "true", "1", "yes"}
+
     chat_id = request.POST.get("chat_id")
 
     if chat_id:
@@ -327,6 +336,7 @@ def chat(request):
         top_k=max(1, min(top_k, 20)),
         user_id=request.user.id if request.user.is_authenticated else None,
         chat_id=current_chat.id if current_chat is not None else None,
+        analysis_mode=analysis_mode,
     )
 
     try:
