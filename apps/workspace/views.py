@@ -10,11 +10,13 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.hashers import check_password
 from django.core.exceptions import ValidationError
 from django.core.validators import EmailValidator
+from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import render, redirect
 from django.views.decorators.http import require_GET, require_POST
 
 from apps.workspace.exceptions import UploadSaveError, UploadValidationError
+from apps.workspace.services.cleanup_service import CleanupError, CleanupService
 from apps.workspace.services.upload_service import UploadService
 from apps.RAG.retrieval.rag_service import (
     RAGService,
@@ -191,10 +193,17 @@ def remove_file(request):
     except Chat.DoesNotExist:
         return JsonResponse({"success": False, "error": "Chat not found."}, status=404)
 
-    payload = UploadService.remove_file(request, stored_name, chat_id=current_chat.id)
+    try:
+        payload = CleanupService.delete_document(
+            request,
+            request.user.id,
+            current_chat.id,
+            stored_name,
+        )
+    except CleanupError as exc:
+        return JsonResponse({"success": False, "error": str(exc)}, status=500)
+
     if payload.get("success"):
-        # Also purge this chat+document's vectors so RAG stops retrieving it.
-        _purge_chat_document_vectors(request.user.id, current_chat.id, stored_name)
         _log_activity(
             request,
             "upload",
@@ -202,7 +211,8 @@ def remove_file(request):
             "Removed",
         )
         return JsonResponse(payload)
-    return JsonResponse(payload, status=404)
+    status_code = 500 if payload.get("disk_error") else 404
+    return JsonResponse(payload, status=status_code)
 
 
 @login_required
@@ -642,29 +652,33 @@ def change_password(request):
     return JsonResponse({"success": True})
 
 
-def _clear_user_files(request):
-    uploaded_files = request.session.get("uploaded_files", [])
-    for rec in uploaded_files:
-        file_path = Path(django_settings.MEDIA_ROOT) / rec.get("path", "")
-        try:
-            if file_path.exists():
-                file_path.unlink()
-        except OSError:
-            pass
-    request.session["uploaded_files"] = []
-    request.session["uni_activity"] = []
-    request.session["uni_privacy"] = DEFAULT_PRIVACY
-    request.session["uni_settings"] = DEFAULT_SETTINGS
-    request.session.modified = True
-
-
 @login_required
 @require_POST
 def delete_account(request):
     user = request.user
-    _clear_user_files(request)
+    try:
+        CleanupService.clear_user_data(
+            request,
+            user,
+            delete_chats=True,
+            delete_profile_image=True,
+            default_privacy=DEFAULT_PRIVACY,
+            default_settings=DEFAULT_SETTINGS,
+        )
+    except CleanupError as exc:
+        return JsonResponse({"success": False, "error": str(exc)}, status=500)
+
+    try:
+        with transaction.atomic():
+            user.delete()
+    except Exception:
+        logger.exception("Failed to delete account for user %s", user.id)
+        return JsonResponse(
+            {"success": False, "error": "Could not delete account. Please try again."},
+            status=500,
+        )
+
     logout(request)
-    user.delete()
     return JsonResponse({"success": True})
 
 
@@ -762,102 +776,12 @@ def get_history(request):
 
 
 def _purge_chat_document_vectors(user_id, chat_id, stored_name=None):
-    """Remove FAISS vectors/metadata for a (user, chat) scope, optionally limited
-    to a single stored document name.
-
-    The FAISS store is a single shared index for all users/chats, so we rebuild
-    it keeping only rows that do NOT match the given scope.
-    """
-    import faiss as _faiss
-    import numpy as _np
-
-    from apps.RAG.retrieval.loader import IndexLoader
-
-    store_path = get_vectorstore_path()
-    index_path = store_path / "index.faiss"
-    metadata_path = store_path / "metadata.json"
-
-    if not index_path.exists() or not metadata_path.exists():
-        return
-
-    try:
-        index = _faiss.read_index(str(index_path))
-        with open(metadata_path, "r", encoding="utf-8") as handle:
-            all_metadata = json.load(handle)
-    except Exception as exc:  # noqa: BLE001 - best-effort purge
-        logger.warning(
-            "Could not read FAISS index/metadata for chat purge (%s). %s",
-            type(exc).__name__,
-            exc,
-        )
-        return
-
-    if not isinstance(all_metadata, dict) or not all_metadata:
-        return
-
-    def _matches_scope(record):
-        if not isinstance(record, dict):
-            return False
-        if str(record.get("user_id")) != str(user_id):
-            return False
-        if str(record.get("chat_id")) != str(chat_id):
-            return False
-        if stored_name is not None and str(record.get("filename")) != str(stored_name):
-            return False
-        return True
-
-    keep_ids = []
-    keep_metadata = {}
-    for raw_id, record in all_metadata.items():
-        try:
-            vector_id = int(raw_id)
-        except (TypeError, ValueError):
-            continue
-        if _matches_scope(record):
-            continue
-        keep_ids.append(vector_id)
-        keep_metadata[str(vector_id)] = record
-
-    total = index.ntotal
-    removed = total - len(keep_ids)
-
-    if removed <= 0:
-        return
-
-    try:
-        all_vectors = index.reconstruct_n(0, total)
-        keep_vectors = _np.asarray(
-            [all_vectors[i] for i in keep_ids], dtype="float32"
-        )
-
-        new_index = _faiss.IndexFlatL2(index.d)
-        if len(keep_vectors) > 0:
-            new_index.add(keep_vectors)
-        _faiss.write_index(new_index, str(index_path))
-    except Exception as exc:  # noqa: BLE001 - best-effort purge
-        logger.warning(
-            "Could not rebuild FAISS index while purging chat %s (%s). %s",
-            chat_id,
-            type(exc).__name__,
-            exc,
-        )
-        return
-
-    with open(metadata_path, "w", encoding="utf-8") as handle:
-        json.dump(keep_metadata, handle, indent=4, ensure_ascii=False)
-
-    # Drop the shared loader cache so retrieval sees the updated index.
-    try:
-        if IndexLoader._instance is not None:
-            IndexLoader._instance.reload()
-    except Exception as exc:  # noqa: BLE001 - best-effort
-        logger.warning(
-            "Could not invalidate IndexLoader cache after chat purge (%s). %s",
-            type(exc).__name__,
-            exc,
-        )
-
-    logger.info("Purged %s vectors for chat %s (user %s).", removed, chat_id, user_id)
+    """Delegate chat/document vector purging to the unified CleanupService."""
+    return CleanupService.purge_vectors(
+        user_id=user_id,
+        chat_id=chat_id,
+        stored_name=stored_name,
+    )
 
 
 def _documents_for_chat(request, chat_obj):
@@ -993,15 +917,16 @@ def edit_chat_message(request, chat_id, message_id):
 @login_required
 @require_POST
 def clear_history(request):
-    had_history = bool(request.session.get("uni_activity")) or Chat.objects.filter(user=request.user).exists()
-
-    request.session["uni_activity"] = []
-    request.session.modified = True
-
     try:
-        Chat.objects.filter(user=request.user).delete()
+        had_history = CleanupService.clear_history(request, request.user)
+    except CleanupError as exc:
+        return JsonResponse({"success": False, "error": str(exc)}, status=500)
     except Exception:
         logger.exception("Failed to clear chat history for user %s", request.user.id)
+        return JsonResponse(
+            {"success": False, "error": "Failed to clear chat history."},
+            status=500,
+        )
 
     return JsonResponse(
         {
@@ -1039,10 +964,10 @@ def delete_chat(request, chat_id):
     except Chat.DoesNotExist:
         return JsonResponse({"success": False, "error": "Chat not found."}, status=404)
 
-    chat_obj.delete()
-
-    # Purge this chat's RAG vectors so they can never be retrieved again.
-    _purge_chat_document_vectors(request.user.id, chat_id)
+    try:
+        CleanupService.delete_chat(request, request.user, chat_obj)
+    except CleanupError as exc:
+        return JsonResponse({"success": False, "error": str(exc)}, status=500)
 
     return JsonResponse({"success": True, "chat_id": chat_id})
 
@@ -1141,131 +1066,27 @@ def download_data(request):
 # Data deletion (purges files, session data, and FAISS vectors)
 # ------------------------------------------------------------------
 def _clear_user_vector_index(user_id):
-    """Remove every FAISS vector/metadata row owned by ``user_id``.
-
-    The FAISS store is a single shared index for all users, so we cannot
-    simply recreate it — we rebuild it keeping only the other users' rows.
-    """
-    import json as _json
-
-    import faiss as _faiss
-    import numpy as _np
-
-    from apps.RAG.retrieval.loader import IndexLoader
-
-    store_path = get_vectorstore_path()
-    index_path = store_path / "index.faiss"
-    metadata_path = store_path / "metadata.json"
-
-    if not index_path.exists() or not metadata_path.exists():
-        return
-
-    try:
-        index = _faiss.read_index(str(index_path))
-        with open(metadata_path, "r", encoding="utf-8") as handle:
-            all_metadata = _json.load(handle)
-    except Exception as exc:  # noqa: BLE001 - best-effort purge
-        logger.warning(
-            "Could not read FAISS index/metadata for purge (%s). %s",
-            type(exc).__name__,
-            exc,
-        )
-        return
-
-    if not isinstance(all_metadata, dict) or not all_metadata:
-        return
-
-    # Keep only vectors that belong to other users.
-    keep_ids = []
-    keep_metadata = {}
-    for raw_id, record in all_metadata.items():
-        try:
-            vector_id = int(raw_id)
-        except (TypeError, ValueError):
-            continue
-        if isinstance(record, dict) and str(record.get("user_id")) == str(user_id):
-            continue
-        keep_ids.append(vector_id)
-        keep_metadata[str(vector_id)] = record
-
-    total = index.ntotal
-    removed = total - len(keep_ids)
-
-    if removed <= 0:
-        return
-
-    try:
-        # Reconstruct the index from the remaining vectors. ``reconstruct``
-        # returns all vectors as float32; ids stay aligned with metadata.
-        all_vectors = index.reconstruct_n(0, total)
-        keep_vectors = _np.asarray(
-            [all_vectors[i] for i in keep_ids], dtype="float32"
-        )
-
-        new_index = _faiss.IndexFlatL2(index.d)
-        if len(keep_vectors) > 0:
-            new_index.add(keep_vectors)
-        _faiss.write_index(new_index, str(index_path))
-    except Exception as exc:  # noqa: BLE001 - best-effort purge
-        logger.warning(
-            "Could not rebuild FAISS index while purging user %s (%s). %s",
-            user_id,
-            type(exc).__name__,
-            exc,
-        )
-        return
-
-    with open(metadata_path, "w", encoding="utf-8") as handle:
-        _json.dump(keep_metadata, handle, indent=4, ensure_ascii=False)
-
-    # Drop the shared loader cache so retrieval sees the updated index.
-    try:
-        if IndexLoader._instance is not None:
-            IndexLoader._instance.reload()
-    except Exception as exc:  # noqa: BLE001 - best-effort
-        logger.warning(
-            "Could not invalidate IndexLoader cache after purge (%s). %s",
-            type(exc).__name__,
-            exc,
-        )
-
-    logger.info("Purged %s vectors for user %s.", removed, user_id)
+    """Delegate full user vector purging to the unified CleanupService."""
+    return CleanupService.purge_vectors(user_id=user_id)
 
 
 def _clear_user_files(request):
-    uploaded_files = request.session.get("uploaded_files", [])
-    for rec in uploaded_files:
-        file_path = Path(django_settings.MEDIA_ROOT) / rec.get("path", "")
-        try:
-            if file_path.exists():
-                file_path.unlink()
-        except OSError:
-            pass
-
-    # Also remove the whole per-user upload folder if it exists.
-    user_upload_dir = Path(django_settings.MEDIA_ROOT) / "uploads" / str(request.user.id)
-    try:
-        if user_upload_dir.exists():
-            for child in user_upload_dir.iterdir():
-                if child.is_file():
-                    child.unlink()
-            user_upload_dir.rmdir()
-    except OSError:
-        pass
-
-    # Purge this user's vectors from the shared FAISS index.
-    _clear_user_vector_index(request.user.id)
-
-    request.session["uploaded_files"] = []
-    request.session["uni_activity"] = []
-    request.session["uni_privacy"] = DEFAULT_PRIVACY
-    request.session["uni_settings"] = DEFAULT_SETTINGS
-    request.session.modified = True
+    CleanupService.clear_user_data(
+        request,
+        request.user,
+        delete_chats=True,
+        delete_profile_image=False,
+        default_privacy=DEFAULT_PRIVACY,
+        default_settings=DEFAULT_SETTINGS,
+    )
 
 
 @login_required
 @require_POST
 def delete_user_data(request):
-    _clear_user_files(request)
+    try:
+        _clear_user_files(request)
+    except CleanupError as exc:
+        return JsonResponse({"success": False, "error": str(exc)}, status=500)
     _log_activity(request, "search", "Data Privacy", "Deleted all data")
     return JsonResponse({"success": True})

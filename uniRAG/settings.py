@@ -13,14 +13,57 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 
 from pathlib import Path
 
+import logging
 import os
+import secrets
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
-# Load environment variables from .env
-load_dotenv()
+logger = logging.getLogger("uniRAG.settings")
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Load environment variables from the project root .env regardless of CWD.
+load_dotenv(BASE_DIR / ".env")
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_list(name: str, default: list[str]) -> list[str]:
+    raw = os.getenv(name)
+    if not raw or not raw.strip():
+        return list(default)
+    return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+def _load_or_create_desktop_secret_key(data_dir: Path) -> str:
+    key_path = data_dir / "secret_key"
+    try:
+        if key_path.exists():
+            existing = key_path.read_text(encoding="utf-8").strip()
+            if existing:
+                return existing
+        generated = secrets.token_urlsafe(50)
+        key_path.write_text(generated, encoding="utf-8")
+        try:
+            os.chmod(key_path, 0o600)
+        except OSError:
+            pass
+        return generated
+    except OSError as exc:
+        logger.warning(
+            "Could not persist desktop secret_key under %s (%s); using an ephemeral key.",
+            data_dir,
+            exc,
+        )
+        return secrets.token_urlsafe(50)
+
 
 # --------------------------------------------------
 # UniRAG Runtime Mode
@@ -50,13 +93,24 @@ else:
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-j(taslwl=(u(pvafrtpbde@13&b7ergyh%kd95z#-(y6(nzirb'
-
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# Desktop mode defaults to True so Waitress serves bundled static/media assets;
+# non-desktop deployments fail closed to DEBUG=False unless explicitly enabled.
+DEBUG = _env_bool("DJANGO_DEBUG", default=DESKTOP_MODE)
 
-ALLOWED_HOSTS = ['127.0.0.1', 'localhost']
+ALLOWED_HOSTS = _env_list("DJANGO_ALLOWED_HOSTS", default=["127.0.0.1", "localhost"])
+
+# SECURITY WARNING: keep the secret key used in production secret!
+SECRET_KEY = (os.getenv("DJANGO_SECRET_KEY") or os.getenv("SECRET_KEY") or "").strip()
+if not SECRET_KEY:
+    if DESKTOP_MODE:
+        SECRET_KEY = _load_or_create_desktop_secret_key(UNIRAG_DATA_DIR)
+    elif DEBUG:
+        SECRET_KEY = secrets.token_urlsafe(50)
+    else:
+        raise ImproperlyConfigured(
+            "DJANGO_SECRET_KEY environment variable is required when DEBUG is False."
+        )
 
 
 # Application definition
@@ -116,15 +170,22 @@ if DESKTOP_MODE:
         }
     }
 else:
-    # Normal development mode uses MySQL
+    # Normal development/server mode uses MySQL configured via environment variables
+    required_keys = ('DB_NAME', 'DB_USER', 'DB_PASSWORD', 'DB_HOST', 'DB_PORT')
+    missing = [key for key in required_keys if not os.environ.get(key)]
+    if missing:
+        raise ImproperlyConfigured(
+            f"Missing required MySQL environment variables: {', '.join(missing)}"
+        )
+
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.mysql',
-            'NAME': 'uniRAG_DB',
-            'USER': 'root',
-            'PASSWORD': 'root@2026',
-            'HOST': 'localhost',
-            'PORT': '3306',
+            'NAME': os.environ['DB_NAME'],
+            'USER': os.environ['DB_USER'],
+            'PASSWORD': os.environ['DB_PASSWORD'],
+            'HOST': os.environ['DB_HOST'],
+            'PORT': os.environ['DB_PORT'],
         }
     }
 

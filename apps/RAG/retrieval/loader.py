@@ -204,14 +204,26 @@ def get_index_loader(
     metadata_path: str | os.PathLike | None = None,
     dimension: int = EMBEDDING_DIMENSION,
 ) -> IndexLoader:
+    resolved_index_path = Path(
+        get_vectorstore_path("index.faiss") if index_path is None else index_path
+    ).resolve()
+    resolved_metadata_path = Path(
+        get_vectorstore_path("metadata.json") if metadata_path is None else metadata_path
+    ).resolve()
 
-    if IndexLoader._instance is None:
+    existing = IndexLoader._instance
+    if (
+        existing is None
+        or Path(existing.index_path).resolve() != resolved_index_path
+        or Path(existing.metadata_path).resolve() != resolved_metadata_path
+        or existing.dimension != dimension
+    ):
         IndexLoader._instance = IndexLoader(
-            index_path=index_path,
-            metadata_path=metadata_path,
+            index_path=resolved_index_path,
+            metadata_path=resolved_metadata_path,
             dimension=dimension,
         )
     else:
         # Ensure the shared loader reflects any newly indexed documents.
-        IndexLoader._instance.ensure_fresh()
+        existing.ensure_fresh()
     return IndexLoader._instance
