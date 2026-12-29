@@ -1,6 +1,7 @@
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.contrib.auth.models import User
 
 import os
@@ -201,9 +202,8 @@ def forgot_view(request):
 
             token = PasswordResetTokenGenerator().make_token(user)
 
-            reset_link = (
-                f"http://127.0.0.1:8000/"
-                f"reset-password/{uid}/{token}/"
+            reset_link = request.build_absolute_uri(
+                reverse("reset", kwargs={"uidb64": uid, "token": token})
             )
 
             mail = f"""

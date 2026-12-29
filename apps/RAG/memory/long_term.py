@@ -9,9 +9,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-logger = logging.getLogger(__name__)
+import tempfile
+from apps.RAG.vectorstore.locking import vectorstore_lock
+from apps.RAG.vectorstore.paths import get_vectorstore_path
 
-DEFAULT_LONG_TERM_STORAGE_PATH = Path("apps/RAG/vectorstore_data/long_term_memory.json")
+logger = logging.getLogger(__name__)
 
 # Regex patterns to detect user-stated facts, constraints, and preferences
 _PREFERENCE_PATTERNS = [
@@ -31,7 +33,17 @@ class LongTermMemory:
     """
 
     def __init__(self, storage_path: Path | str | None = None) -> None:
-        self.storage_path = Path(storage_path or DEFAULT_LONG_TERM_STORAGE_PATH)
+        self._storage_path = Path(storage_path) if storage_path is not None else None
+
+    @property
+    def storage_path(self) -> Path:
+        if self._storage_path is not None:
+            return self._storage_path
+        return get_vectorstore_path("long_term_memory.json")
+
+    @storage_path.setter
+    def storage_path(self, value: Path | str | None) -> None:
+        self._storage_path = Path(value) if value is not None else None
 
     def add_memory(
         self,
@@ -57,30 +69,31 @@ class LongTermMemory:
         if not clean_content:
             return None
 
-        memories = self._load_memories()
+        with vectorstore_lock(self.storage_path.parent, ".long_term_memory.lock"):
+            memories = self._load_memories()
 
-        # Deduplication check: case-insensitive content match for the same user
-        user_str = str(user_id) if user_id is not None else None
-        normalized = clean_content.casefold()
+            # Deduplication check: case-insensitive content match for the same user
+            user_str = str(user_id) if user_id is not None else None
+            normalized = clean_content.casefold()
 
-        for item in memories:
-            item_user = str(item.get("user_id")) if item.get("user_id") is not None else None
-            if item_user == user_str and item.get("content", "").strip().casefold() == normalized:
-                logger.debug("Duplicate memory detected; skipping: %r", clean_content[:60])
-                return item
+            for item in memories:
+                item_user = str(item.get("user_id")) if item.get("user_id") is not None else None
+                if item_user == user_str and item.get("content", "").strip().casefold() == normalized:
+                    logger.debug("Duplicate memory detected; skipping: %r", clean_content[:60])
+                    return item
 
-        memory_record: dict[str, Any] = {
-            "id": f"mem_{uuid.uuid4().hex[:12]}",
-            "user_id": user_id,
-            "chat_id": chat_id,
-            "content": clean_content,
-            "category": category,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "metadata": metadata or {},
-        }
+            memory_record: dict[str, Any] = {
+                "id": f"mem_{uuid.uuid4().hex[:12]}",
+                "user_id": user_id,
+                "chat_id": chat_id,
+                "content": clean_content,
+                "category": category,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "metadata": metadata or {},
+            }
 
-        memories.append(memory_record)
-        self._save_memories(memories)
+            memories.append(memory_record)
+            self._save_memories(memories)
         logger.info(
             "Saved long-term memory [%s] for user=%s: %r",
             category,
@@ -207,27 +220,58 @@ class LongTermMemory:
 
     def delete_memory(self, memory_id: str) -> bool:
         """Delete a memory record by its ID."""
-        memories = self._load_memories()
-        initial_len = len(memories)
-        memories = [m for m in memories if m.get("id") != memory_id]
-        if len(memories) < initial_len:
-            self._save_memories(memories)
-            return True
-        return False
+        with vectorstore_lock(self.storage_path.parent, ".long_term_memory.lock"):
+            memories = self._load_memories()
+            initial_len = len(memories)
+            memories = [m for m in memories if m.get("id") != memory_id]
+            if len(memories) < initial_len:
+                self._save_memories(memories)
+                return True
+            return False
 
-    def clear_user_memories(self, user_id: int | str) -> None:
+    def clear_chat_memories(
+        self,
+        user_id: int | str,
+        chat_id: int | str,
+        *,
+        raise_on_error: bool = False,
+    ) -> None:
+        """Clear all memories associated with a specific user + chat."""
+        user_str = str(user_id)
+        chat_str = str(chat_id)
+        with vectorstore_lock(self.storage_path.parent, ".long_term_memory.lock"):
+            memories = self._load_memories()
+            filtered = [
+                m for m in memories
+                if not (
+                    str(m.get("user_id")) == user_str
+                    and str(m.get("chat_id")) == chat_str
+                )
+            ]
+            if len(filtered) != len(memories):
+                self._save_memories(filtered, raise_on_error=raise_on_error)
+
+    def clear_user_memories(
+        self,
+        user_id: int | str,
+        *,
+        raise_on_error: bool = False,
+    ) -> None:
         """Clear all memories associated with a user."""
         user_str = str(user_id)
-        memories = self._load_memories()
-        memories = [
-            m for m in memories
-            if str(m.get("user_id")) != user_str
-        ]
-        self._save_memories(memories)
+        with vectorstore_lock(self.storage_path.parent, ".long_term_memory.lock"):
+            memories = self._load_memories()
+            filtered = [
+                m for m in memories
+                if str(m.get("user_id")) != user_str
+            ]
+            if len(filtered) != len(memories):
+                self._save_memories(filtered, raise_on_error=raise_on_error)
 
-    def clear_all(self) -> None:
+    def clear_all(self, *, raise_on_error: bool = False) -> None:
         """Clear all stored long-term memories."""
-        self._save_memories([])
+        with vectorstore_lock(self.storage_path.parent, ".long_term_memory.lock"):
+            self._save_memories([], raise_on_error=raise_on_error)
 
     # -- Internal file operations ----------------------------------------
 
@@ -246,13 +290,39 @@ class LongTermMemory:
             logger.warning("Error reading long-term memory (%s); treating as empty.", exc)
             return []
 
-    def _save_memories(self, memories: list[dict[str, Any]]) -> None:
+    def _save_memories(
+        self,
+        memories: list[dict[str, Any]],
+        *,
+        raise_on_error: bool = False,
+    ) -> None:
+        tmp_path: Path | None = None
         try:
             self.storage_path.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.storage_path, "w", encoding="utf-8") as f:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=self.storage_path.parent,
+                prefix=f".{self.storage_path.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as f:
+                tmp_path = Path(f.name)
                 json.dump(memories, f, indent=2, ensure_ascii=False)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp_path, self.storage_path)
+            tmp_path = None
         except OSError as exc:
             logger.error("Failed to write long-term memory to %s: %s", self.storage_path, exc)
+            if raise_on_error:
+                raise
+        finally:
+            if tmp_path is not None:
+                try:
+                    tmp_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
 
 _long_term_memory: LongTermMemory | None = None

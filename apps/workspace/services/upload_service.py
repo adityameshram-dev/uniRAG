@@ -193,15 +193,24 @@ class UploadService:
         if not record_to_remove:
             return {"success": False, "error": "File not found in session."}
 
-        # Delete file from disk
-        file_path = Path(settings.MEDIA_ROOT) / record_to_remove["path"]
+        # Delete file from disk (reject any path escaping MEDIA_ROOT)
+        media_root = Path(settings.MEDIA_ROOT).resolve()
+        file_path = (media_root / record_to_remove["path"]).resolve()
+        if file_path == media_root or not file_path.is_relative_to(media_root):
+            logger.warning("Blocked path traversal attempt during file removal: %r", record_to_remove["path"])
+            return {"success": False, "error": "Invalid file path."}
+
         try:
             if file_path.exists():
                 file_path.unlink()
                 logger.info("Deleted file %s", file_path)
         except OSError:
             logger.exception("Failed to delete file %s", file_path)
-            return {"success": False, "error": "Could not delete file from disk."}
+            return {
+                "success": False,
+                "error": "Could not delete file from disk.",
+                "disk_error": True,
+            }
 
         # Update session
         request.session["uploaded_files"] = remaining_files

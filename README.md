@@ -56,7 +56,6 @@ The project follows a modular application structure, separating responsibilities
 - `apps/workspace` – dashboard, upload flow, and chat interface
 - `apps/documents` – extraction and file-type handling
 - `apps/RAG` – cleaning, chunking, embedding, vector search, and retrieval logic
-- `apps/chat` – legacy chat support
 
 ### Core data flow
 
@@ -90,7 +89,6 @@ Generate answer with Ollama
 uniRAG/
 ├── apps/
 │   ├── accounts/
-│   ├── chat/
 │   ├── documents/
 │   ├── RAG/
 │   └── workspace/
@@ -160,11 +158,52 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 4. Configure the database
+### 4. Configure environment variables and database
 
-The project can be configured to use MySQL or SQLite. In most local setups, MySQL is used by default.
+Copy `.env.example` to `.env` and fill in your local values (never commit `.env`):
 
-Update the database configuration in `uniRAG/settings.py` if needed.
+```bash
+cp .env.example .env
+```
+
+In PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Generate a fresh Django secret key:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(50))"
+```
+
+Key security and database environment variables:
+
+| Variable | Purpose |
+| --- | --- |
+| `DJANGO_SECRET_KEY` | Django cryptographic signing key (required when `DJANGO_DEBUG=false` in non-desktop mode) |
+| `DJANGO_DEBUG` | `true` for local development, `false` for production |
+| `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames (defaults to `127.0.0.1,localhost`) |
+| `UNIRAG_DESKTOP` | `1` for desktop SQLite + `%LOCALAPPDATA%\UniRAG` mode, `0` for MySQL mode |
+| `DB_NAME` / `DB_USER` / `DB_PASSWORD` / `DB_HOST` / `DB_PORT` | MySQL connection settings (used when `UNIRAG_DESKTOP=0`) |
+
+In desktop mode (`UNIRAG_DESKTOP=1`), UniRAG stores SQLite data, uploaded files,
+logs, FAISS vector files, long-term memory (`long_term_memory.json`), and a
+locally generated secret key under `%LOCALAPPDATA%\UniRAG`.
+
+#### Secret Rotation
+
+If this repository was previously cloned or shared while older commits contained
+a hardcoded Django `SECRET_KEY` or MySQL password:
+
+1. Generate a new `DJANGO_SECRET_KEY` and set it in your local `.env` (existing
+   Django sessions signed with the old key will be invalidated).
+2. In desktop mode, deleting `%LOCALAPPDATA%\UniRAG\secret_key` forces a new
+   key to be generated on next launch.
+3. Change the MySQL password on your database server (`ALTER USER ... IDENTIFIED BY '...'`)
+   and update `DB_PASSWORD` in `.env`.
+4. Never commit real passwords, SMTP app passwords, tokens, or `.env` files.
 
 ### 5. Apply database migrations
 

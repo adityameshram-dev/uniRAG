@@ -85,6 +85,40 @@ class RetrievalUnitTests(TestCase):
             finally:
                 os.chdir(original_cwd)
 
+    def test_get_index_loader_retargets_when_vectorstore_dir_changes(self):
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+        from apps.RAG.retrieval.loader import get_index_loader
+
+        previous_instance = IndexLoader._instance
+        try:
+            IndexLoader._instance = None
+            with (
+                tempfile.TemporaryDirectory() as dir_a,
+                tempfile.TemporaryDirectory() as dir_b,
+            ):
+                path_a = Path(dir_a)
+                path_b = Path(dir_b)
+
+                with override_settings(VECTORSTORE_DIR=path_a):
+                    VectorIndexer().add_embeddings(
+                        np.ones((1, EMBEDDING_DIMENSION), dtype=np.float32),
+                        [{"chunk_text": "From store A"}],
+                    )
+                    loader_a = get_index_loader()
+                    self.assertEqual(Path(loader_a.index_path).parent.resolve(), path_a.resolve())
+                    self.assertEqual(loader_a.get_metadata()["0"]["chunk_text"], "From store A")
+
+                with override_settings(VECTORSTORE_DIR=path_b):
+                    VectorIndexer().add_embeddings(
+                        np.full((1, EMBEDDING_DIMENSION), 2.0, dtype=np.float32),
+                        [{"chunk_text": "From store B"}],
+                    )
+                    loader_b = get_index_loader()
+                    self.assertEqual(Path(loader_b.index_path).parent.resolve(), path_b.resolve())
+                    self.assertEqual(loader_b.get_metadata()["0"]["chunk_text"], "From store B")
+        finally:
+            IndexLoader._instance = previous_instance
+
     def test_chat_vector_purge_uses_configured_path_outside_project_cwd(self):
         from apps.workspace.views import _purge_chat_document_vectors
 
@@ -112,13 +146,17 @@ class RetrievalUnitTests(TestCase):
                     os.chdir(other_cwd)
                     _purge_chat_document_vectors(user_id=1, chat_id=10)
 
-                self.assertEqual(
-                    faiss.read_index(str(store_path / "index.faiss")).ntotal,
-                    1,
+                rebuilt_index = faiss.read_index(str(store_path / "index.faiss"))
+                self.assertEqual(rebuilt_index.ntotal, 1)
+                self.assertTrue(
+                    np.allclose(
+                        rebuilt_index.reconstruct(0),
+                        np.asarray([0.0, 1.0], dtype=np.float32),
+                    )
                 )
                 self.assertEqual(
                     json.loads((store_path / "metadata.json").read_text(encoding="utf-8")),
-                    {"1": {"user_id": 2, "chat_id": 20}},
+                    {"0": {"user_id": 2, "chat_id": 20}},
                 )
             finally:
                 os.chdir(original_cwd)
@@ -297,6 +335,30 @@ class LongTermMemoryTests(TestCase):
         self.assertTrue(len(extracted) >= 1)
         self.assertEqual(extracted[0]["category"], "summary")
         self.assertIn("Convolutional Neural Network", extracted[0]["content"])
+
+    def test_default_long_term_memory_uses_configured_vectorstore_dir_outside_cwd(self):
+        with (
+            tempfile.TemporaryDirectory() as store_directory,
+            tempfile.TemporaryDirectory() as other_cwd,
+        ):
+            original_cwd = Path.cwd()
+            store_path = Path(store_directory)
+            try:
+                with override_settings(VECTORSTORE_DIR=store_path):
+                    os.chdir(other_cwd)
+                    ltm = LongTermMemory()
+                    ltm.add_memory("Desktop mode memory item", user_id=42, chat_id=9)
+
+                expected_file = store_path / "long_term_memory.json"
+                self.assertTrue(expected_file.exists())
+                self.assertFalse(
+                    Path(other_cwd, "apps", "RAG", "vectorstore_data").exists()
+                )
+                saved = json.loads(expected_file.read_text(encoding="utf-8"))
+                self.assertEqual(len(saved), 1)
+                self.assertEqual(saved[0]["content"], "Desktop mode memory item")
+            finally:
+                os.chdir(original_cwd)
 
 
 class QueryRewriterTests(TestCase):

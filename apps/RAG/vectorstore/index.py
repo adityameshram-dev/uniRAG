@@ -4,8 +4,14 @@ import logging
 import numpy as np
 
 from .faiss_store import FAISSStore
+from .locking import atomic_write_json, fsync_path, vectorstore_lock
 from .paths import get_vectorstore_path
 from apps.RAG.retrieval.exceptions import MetadataNotFoundError
+
+import shutil
+import tempfile
+from pathlib import Path
+import faiss
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +47,55 @@ class VectorIndexer:
 
         self.metadata_path = get_vectorstore_path("metadata.json")
 
+    def _refresh_from_disk(self) -> None:
+        if self.store.index_exists():
+            self.store.load_index()
+        else:
+            self.store.create_index()
+        self.index = self.store.get_index()
+        self.store.validate_identity()
+
+    def _atomic_persist(self, all_metadata: dict) -> None:
+        store_dir = Path(self.store.store_path)
+        index_path = Path(self.store.index_path)
+        metadata_path = Path(self.metadata_path)
+        store_dir.mkdir(parents=True, exist_ok=True)
+
+        with tempfile.TemporaryDirectory(dir=store_dir) as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            temp_index = tmp_path / "index.faiss"
+            temp_metadata = tmp_path / "metadata.json"
+            backup_index = tmp_path / "index.faiss.bak"
+
+            faiss.write_index(self.index, str(temp_index))
+            fsync_path(temp_index)
+
+            with open(temp_metadata, "w", encoding="utf-8") as handle:
+                json.dump(all_metadata, handle, indent=4, ensure_ascii=False)
+                handle.flush()
+                os.fsync(handle.fileno())
+
+            had_existing_index = index_path.exists()
+            if had_existing_index:
+                shutil.copy2(index_path, backup_index)
+                fsync_path(backup_index)
+
+            os.replace(temp_index, index_path)
+            try:
+                os.replace(temp_metadata, metadata_path)
+            except OSError:
+                if had_existing_index and backup_index.exists():
+                    try:
+                        os.replace(backup_index, index_path)
+                    except OSError as rollback_exc:
+                        logger.critical(
+                            "CRITICAL: Failed to roll back index.faiss after metadata replace failure: %s",
+                            rollback_exc,
+                        )
+                raise
+
+        self.store.save_manifest()
+
     def add_embedding(self, embedding, metadata):
         """
         Add a single embedding vector (or a batch of them) to the index.
@@ -53,25 +108,28 @@ class VectorIndexer:
             embedding = embedding.reshape(1, -1)
 
         self._validate_dimension(embedding)
-        all_metadata = self._load_all_metadata()
-        self._validate_metadata_count(all_metadata)
 
-        start_id = self.index.ntotal
-        self.index.add(embedding)
-        self.store.save_index()
+        with vectorstore_lock(self.store.store_path):
+            self._refresh_from_disk()
+            all_metadata = self._load_all_metadata()
+            self._validate_metadata_count(all_metadata)
 
-        # Save metadata once for all added vectors (one row == one vector)
-        for i in range(embedding.shape[0]):
-            all_metadata[str(start_id + i)] = metadata
-        self._write_all_metadata(all_metadata)
+            start_id = self.index.ntotal
+            self.index.add(embedding)
+
+            # Save metadata once for all added vectors (one row == one vector)
+            for i in range(embedding.shape[0]):
+                all_metadata[str(start_id + i)] = metadata
+            self._atomic_persist(all_metadata)
 
         # Ensure the retrieval loader picks up the newly added vectors.
         invalidate_index_loader()
 
     def save_metadata(self, vector_id, metadata):
-        all_metadata = self._load_all_metadata()
-        all_metadata[str(vector_id)] = metadata
-        self._write_all_metadata(all_metadata)
+        with vectorstore_lock(self.store.store_path):
+            all_metadata = self._load_all_metadata()
+            all_metadata[str(vector_id)] = metadata
+            self._write_all_metadata(all_metadata)
 
     def _validate_dimension(self, embeddings):
         """Ensure embedding dimension matches the FAISS index dimension."""
@@ -126,13 +184,7 @@ class VectorIndexer:
             )
 
     def _write_all_metadata(self, all_metadata):
-        folder_path = os.path.dirname(self.metadata_path)
-
-        if folder_path and not os.path.exists(folder_path):
-            os.makedirs(folder_path, exist_ok=True)
-
-        with open(self.metadata_path, "w", encoding="utf-8") as file:
-            json.dump(all_metadata, file, indent=4, ensure_ascii=False)
+        atomic_write_json(self.metadata_path, all_metadata, indent=4, ensure_ascii=False)
 
     def add_embeddings(self, embeddings: np.ndarray, metadata_list: list):
         """
@@ -151,22 +203,22 @@ class VectorIndexer:
                 "Embedding rows and metadata records must have matching counts."
             )
         self._validate_dimension(embeddings)
-        all_metadata = self._load_all_metadata()
-        self._validate_metadata_count(all_metadata)
 
-        # Get starting vector ID
-        start_id = self.index.ntotal
+        with vectorstore_lock(self.store.store_path):
+            self._refresh_from_disk()
+            all_metadata = self._load_all_metadata()
+            self._validate_metadata_count(all_metadata)
 
-        # Add all embeddings at once
-        self.index.add(embeddings)
+            # Get starting vector ID
+            start_id = self.index.ntotal
 
-        # Save updated FAISS index
-        self.store.save_index()
+            # Add all embeddings at once
+            self.index.add(embeddings)
 
-        # Load existing metadata once, merge all new records, write once
-        for i, metadata in enumerate(metadata_list):
-            all_metadata[str(start_id + i)] = metadata
-        self._write_all_metadata(all_metadata)
+            # Merge all new records and persist index + metadata atomically
+            for i, metadata in enumerate(metadata_list):
+                all_metadata[str(start_id + i)] = metadata
+            self._atomic_persist(all_metadata)
 
         # Ensure the retrieval loader picks up the newly added vectors.
         invalidate_index_loader()
