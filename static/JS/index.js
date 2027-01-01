@@ -82,7 +82,7 @@ function addFeedItem(name, type, storedAs, status = "uploaded") {
     }
 
     const item = document.createElement("div");
-    item.className = status === "error"
+    item.className = status === "error" || status === "no_text"
         ? "feed-item error"
         : "feed-item ok"; item.dataset.type = type;
     item.dataset.stored = storedAs;
@@ -90,7 +90,7 @@ function addFeedItem(name, type, storedAs, status = "uploaded") {
 
     item.innerHTML = `
     <span class="feed-text">${name}</span>
-    <span class="feed-status">${status}</span>
+    <span class="feed-status">${status === "no_text" ? "no text" : status}</span>
     <img src="/static/images/cross.png"
          class="feed-delete"
          alt="Delete"
@@ -363,6 +363,20 @@ doneBtn.addEventListener("click", async function () {
                             item.classList.remove("ok");
                             item.classList.add("error");
 
+                            break;
+                        }
+                    }
+                } else if (result.status === "no_text") {
+                    const items = uploadFeed.querySelectorAll(".feed-item");
+                    for (const item of items) {
+                        const textEl = item.querySelector(".feed-text");
+                        if (textEl && textEl.textContent.trim() === result.filename) {
+                            item.dataset.status = "no_text";
+                            const statusEl = item.querySelector(".feed-status");
+                            if (statusEl) statusEl.textContent = "no text";
+                            item.classList.remove("ok");
+                            item.classList.add("error");
+                            item.title = result.error || "No extractable text; file was not indexed.";
                             break;
                         }
                     }

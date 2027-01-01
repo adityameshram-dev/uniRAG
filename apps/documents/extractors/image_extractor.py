@@ -1,13 +1,20 @@
 from pathlib import Path
+import logging
 
 import torch
 from PIL import Image
 from transformers import BlipProcessor, BlipForConditionalGeneration
+from django.conf import settings
 
 # Local BLIP model. Loaded entirely offline (local_files_only=True) so no
 # Hugging Face download happens in the Django request flow. The model and the
 # EasyOCR reader are cached as module globals and reused across requests.
-MODEL_PATH = r"D:\models\blip-image-captioning-base"
+logger = logging.getLogger(__name__)
+
+
+class ImageModelUnavailableError(RuntimeError):
+    """Raised when the configured local BLIP model cannot be used."""
+
 
 _reader = None
 _blip_processor = None
@@ -37,20 +44,36 @@ def _get_blip():
     global _blip_processor, _blip_model
 
     if _blip_processor is None or _blip_model is None:
+        model_path = Path(settings.BLIP_MODEL_PATH).expanduser()
+        if not model_path.is_absolute():
+            model_path = Path(settings.BASE_DIR) / model_path
+        if not model_path.is_dir():
+            raise ImageModelUnavailableError(
+                "Configured local BLIP model directory does not exist. "
+                "Set UNIRAG_BLIP_MODEL_PATH to the installed model directory."
+            )
 
-        _blip_processor = BlipProcessor.from_pretrained(
-            MODEL_PATH,
-            local_files_only=True
-        )
-
-        _blip_model = BlipForConditionalGeneration.from_pretrained(
-            MODEL_PATH,
-            local_files_only=True
-        )
+        try:
+            processor = BlipProcessor.from_pretrained(
+                str(model_path),
+                local_files_only=True,
+            )
+            model = BlipForConditionalGeneration.from_pretrained(
+                str(model_path),
+                local_files_only=True,
+            )
+        except Exception as exc:
+            logger.exception("Could not load local BLIP model from %s", model_path)
+            raise ImageModelUnavailableError(
+                "The configured local BLIP model could not be loaded. Verify "
+                "that its processor and model files are present."
+            ) from exc
 
         device = "cuda" if torch.cuda.is_available() else "cpu"
-        _blip_model = _blip_model.to(device)
-        _blip_model.eval()
+        model = model.to(device)
+        model.eval()
+        _blip_processor = processor
+        _blip_model = model
 
     return _blip_processor, _blip_model
 

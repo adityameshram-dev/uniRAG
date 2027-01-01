@@ -11,6 +11,7 @@ from apps.RAG.chunking.chunk import createchunks, PDF_PAGE_CHUNKER
 from apps.RAG.chunking.chunk_config import CHUNK_CONFIG
 from apps.RAG.embeddings.generator import generate_embeddings
 from apps.RAG.vectorstore.index import VectorIndexer
+from apps.RAG.retrieval.search import validate_metadata_integrity
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +24,7 @@ def process_document(text, file_path, file_type, user_id=None, chat_id=None, pag
 
     if extension not in CHUNK_CONFIG:
         logger.warning("Skipping document with unsupported extension: %s", extension)
-        return
+        return False
 
     metadata = generate_metadata(
         text,
@@ -48,13 +49,14 @@ def process_document(text, file_path, file_type, user_id=None, chat_id=None, pag
     # Empty chunk guard: no chunks -> skip embedding + FAISS insertion
     if not chunk_payloads:
         logger.warning("No chunks produced for %s; skipping embedding and indexing.", file_path)
-        return
+        return False
 
     chunk_texts = [c["text"] if isinstance(c, dict) else c for c in chunk_payloads]
 
     embeddings = create_embeddings(chunk_texts)
 
     store_DB(embeddings, metadata, chunk_payloads)
+    return True
 
 
 def process_pdf_chunks(pages, extension):
@@ -351,7 +353,7 @@ def run_rag_pipeline(
             ``{"answer", "sources", "document_sources", "retrieved_chunks", "search_query", ...}``
     """
     import time
-    from apps.RAG.memory import ConversationMemoryManager, get_memory_manager
+    from apps.RAG.memory import get_memory_manager
     from apps.RAG.retrieval.rag_service import (
         RAGConfig,
         RAGService,
@@ -419,10 +421,26 @@ def run_rag_pipeline(
     structured_answer = None
     analysis_result = None
     analysis_records: list[dict[str, Any]] = []
+    analysis_metadata = None
 
-    if config.analysis_mode and is_general_analysis_question(query):
+    general_analysis_requested = (
+        config.analysis_mode and is_general_analysis_question(query)
+    )
+    table_analysis_requested = (
+        not config.analysis_mode and is_table_analysis_question(query)
+    )
+    empty_analysis_index = False
+    if general_analysis_requested or table_analysis_requested:
         rag_service.loader.ensure_fresh()
-        metadata = rag_service.loader.get_metadata()
+        analysis_index = rag_service.loader.get_index()
+        empty_analysis_index = analysis_index.ntotal == 0
+        if not empty_analysis_index:
+            analysis_metadata = rag_service.loader.get_metadata()
+            validate_metadata_integrity(analysis_index, analysis_metadata)
+
+    if general_analysis_requested and not empty_analysis_index:
+        rag_service.loader.ensure_fresh()
+        metadata = analysis_metadata
         scoped_tables = [
             record
             for record in metadata.values()
@@ -453,9 +471,9 @@ def run_rag_pipeline(
                 )
             ]
 
-    if not config.analysis_mode and is_table_analysis_question(query):
+    if table_analysis_requested and not empty_analysis_index:
         rag_service.loader.ensure_fresh()
-        metadata = rag_service.loader.get_metadata()
+        metadata = analysis_metadata
         scoped_metadata = [
             record
             for record in metadata.values()

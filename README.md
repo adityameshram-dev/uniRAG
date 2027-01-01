@@ -187,6 +187,12 @@ Key security and database environment variables:
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames (defaults to `127.0.0.1,localhost`) |
 | `UNIRAG_DESKTOP` | `1` for desktop SQLite + `%LOCALAPPDATA%\UniRAG` mode, `0` for MySQL mode |
 | `DB_NAME` / `DB_USER` / `DB_PASSWORD` / `DB_HOST` / `DB_PORT` | MySQL connection settings (used when `UNIRAG_DESKTOP=0`) |
+| `UNIRAG_BLIP_MODEL_PATH` | Local BLIP image-captioning model directory; image captioning stays offline and reports a clear error if the directory/files are unavailable |
+
+For image captioning, place the BLIP processor and model files in a local
+directory (the default is `models/blip-image-captioning-base`) or set
+`UNIRAG_BLIP_MODEL_PATH` in `.env` to that directory. Model weights are not
+bundled with the source checkout; no network download is attempted at runtime.
 
 In desktop mode (`UNIRAG_DESKTOP=1`), UniRAG stores SQLite data, uploaded files,
 logs, FAISS vector files, long-term memory (`long_term_memory.json`), and a

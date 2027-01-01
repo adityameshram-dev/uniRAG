@@ -60,5 +60,6 @@ test_table_analysis.py
 !apps/RAG/test_table_analysis.py
 create_test_user.py
 migrate_embeddings.py
+!migrate_embeddings.py
 _id_check.py
 skills-lock.json

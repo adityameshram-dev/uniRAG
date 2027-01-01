@@ -20,6 +20,7 @@ from apps.RAG.memory.conversation import QueryRewriter, ConversationMemoryManage
 from apps.RAG.pipeline import run_rag_pipeline, answer_query
 from apps.RAG.retrieval.rag_service import RAGConfig, RAGService
 from apps.RAG.retrieval.rag_service import _answer_validation_issue
+from apps.RAG.retrieval.metadata_retriever import MetadataRetriever
 from apps.RAG.retrieval.exceptions import (
     EmptyIndexError,
     EmbeddingError,
@@ -27,6 +28,7 @@ from apps.RAG.retrieval.exceptions import (
     LLMConnectionError,
     LLMResponseError,
     LLMTimeoutError,
+    MetadataNotFoundError,
 )
 from apps.RAG.retrieval.llm.ollama_client import OllamaClient
 from apps.RAG.retrieval.prompt.prompt_builder import (
@@ -165,6 +167,180 @@ class RetrievalUnitTests(TestCase):
         with self.assertRaisesRegex(EmbeddingError, "Cannot embed an empty query"):
             generate_query_embedding("   ")
 
+    def test_scoped_search_treats_missing_metadata_on_empty_index_as_no_documents(self):
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+
+        with tempfile.TemporaryDirectory() as store_directory:
+            store_path = Path(store_directory)
+            loader = IndexLoader(
+                index_path=store_path / "index.faiss",
+                metadata_path=store_path / "metadata.json",
+                dimension=EMBEDDING_DIMENSION,
+            )
+            searcher = SimilaritySearcher(loader=loader)
+
+            self.assertFalse((store_path / "metadata.json").exists())
+            with self.assertRaises(EmptyIndexError):
+                searcher.search(
+                    np.ones(EMBEDDING_DIMENSION, dtype=np.float32),
+                    chat_id=123,
+                    user_id=456,
+                )
+
+    def test_scoped_search_rejects_empty_metadata_for_nonempty_index(self):
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+
+        with tempfile.TemporaryDirectory() as store_directory:
+            store_path = Path(store_directory)
+            loader = IndexLoader(
+                index_path=store_path / "index.faiss",
+                metadata_path=store_path / "metadata.json",
+                dimension=EMBEDDING_DIMENSION,
+            )
+            loader.get_index().add(
+                np.ones((1, EMBEDDING_DIMENSION), dtype=np.float32)
+            )
+            (store_path / "metadata.json").write_text("{}", encoding="utf-8")
+            searcher = SimilaritySearcher(loader=loader)
+
+            with self.assertRaises(MetadataNotFoundError):
+                searcher.search(
+                    np.ones(EMBEDDING_DIMENSION, dtype=np.float32),
+                    chat_id=123,
+                    user_id=456,
+                )
+
+    def test_unscoped_search_rejects_empty_metadata_for_nonempty_index(self):
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+
+        with tempfile.TemporaryDirectory() as store_directory:
+            store_path = Path(store_directory)
+            loader = IndexLoader(
+                index_path=store_path / "index.faiss",
+                metadata_path=store_path / "metadata.json",
+                dimension=EMBEDDING_DIMENSION,
+            )
+            loader.get_index().add(
+                np.ones((1, EMBEDDING_DIMENSION), dtype=np.float32)
+            )
+            (store_path / "metadata.json").write_text("{}", encoding="utf-8")
+            searcher = SimilaritySearcher(loader=loader)
+
+            with self.assertRaises(MetadataNotFoundError):
+                searcher.search(
+                    np.ones(EMBEDDING_DIMENSION, dtype=np.float32)
+                )
+
+    def test_indexer_refuses_to_append_when_metadata_ids_are_misaligned(self):
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+
+        with tempfile.TemporaryDirectory() as directory:
+            store_path = Path(directory)
+            index = faiss.IndexFlatL2(EMBEDDING_DIMENSION)
+            index.add(np.ones((1, EMBEDDING_DIMENSION), dtype=np.float32))
+            faiss.write_index(index, str(store_path / "index.faiss"))
+            FAISSStore(store_path=store_path).save_manifest()
+            (store_path / "metadata.json").write_text(
+                json.dumps({"1": {"chunk_text": "Misaligned record"}}),
+                encoding="utf-8",
+            )
+
+            with override_settings(VECTORSTORE_DIR=store_path):
+                with self.assertRaises(MetadataNotFoundError):
+                    VectorIndexer().add_embeddings(
+                        np.ones((1, EMBEDDING_DIMENSION), dtype=np.float32),
+                        [{"chunk_text": "New record"}],
+                    )
+
+            persisted_index = faiss.read_index(str(store_path / "index.faiss"))
+            persisted_metadata = json.loads(
+                (store_path / "metadata.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(persisted_index.ntotal, 1)
+            self.assertEqual(persisted_metadata, {"1": {"chunk_text": "Misaligned record"}})
+
+    def test_indexer_rejects_non_dict_metadata_for_single_embedding(self):
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+
+        with tempfile.TemporaryDirectory() as store_directory:
+            store_path = Path(store_directory)
+            with override_settings(VECTORSTORE_DIR=store_path):
+                indexer = VectorIndexer()
+                with self.assertRaisesRegex(MetadataNotFoundError, "metadata records must be dictionaries"):
+                    indexer.add_embedding(
+                        np.ones(EMBEDDING_DIMENSION, dtype=np.float32),
+                        "invalid metadata",
+                    )
+
+            persisted_index = faiss.read_index(str(store_path / "index.faiss"))
+            self.assertEqual(persisted_index.ntotal, 0)
+            self.assertFalse((store_path / "metadata.json").exists())
+
+    def test_indexer_rejects_non_dict_metadata_in_batch(self):
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+
+        with tempfile.TemporaryDirectory() as store_directory:
+            store_path = Path(store_directory)
+            with override_settings(VECTORSTORE_DIR=store_path):
+                indexer = VectorIndexer()
+                with self.assertRaisesRegex(MetadataNotFoundError, "metadata records must be dictionaries"):
+                    indexer.add_embeddings(
+                        np.ones((1, EMBEDDING_DIMENSION), dtype=np.float32),
+                        ["invalid metadata"],
+                    )
+
+            persisted_index = faiss.read_index(str(store_path / "index.faiss"))
+            self.assertEqual(persisted_index.ntotal, 0)
+            self.assertFalse((store_path / "metadata.json").exists())
+
+    def test_scoped_search_rejects_partial_metadata_for_nonempty_index(self):
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+
+        with tempfile.TemporaryDirectory() as store_directory:
+            store_path = Path(store_directory)
+            loader = IndexLoader(
+                index_path=store_path / "index.faiss",
+                metadata_path=store_path / "metadata.json",
+                dimension=EMBEDDING_DIMENSION,
+            )
+            loader.get_index().add(
+                np.ones((1, EMBEDDING_DIMENSION), dtype=np.float32)
+            )
+            (store_path / "metadata.json").write_text(
+                json.dumps({"1": {"user_id": 9, "chat_id": 10}}),
+                encoding="utf-8",
+            )
+            searcher = SimilaritySearcher(loader=loader)
+
+            with self.assertRaises(MetadataNotFoundError):
+                searcher.search(
+                    np.ones(EMBEDDING_DIMENSION, dtype=np.float32),
+                    chat_id=10,
+                    user_id=9,
+                )
+
+    def test_search_rejects_non_dict_metadata_for_nonempty_index(self):
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+
+        with tempfile.TemporaryDirectory() as store_directory:
+            store_path = Path(store_directory)
+            loader = IndexLoader(
+                index_path=store_path / "index.faiss",
+                metadata_path=store_path / "metadata.json",
+                dimension=EMBEDDING_DIMENSION,
+            )
+            loader.get_index().add(
+                np.ones((1, EMBEDDING_DIMENSION), dtype=np.float32)
+            )
+            (store_path / "metadata.json").write_text(
+                json.dumps({"0": "invalid record"}),
+                encoding="utf-8",
+            )
+            searcher = SimilaritySearcher(loader=loader)
+
+            with self.assertRaises(MetadataNotFoundError):
+                searcher.search(np.ones(EMBEDDING_DIMENSION, dtype=np.float32))
+
     @patch(
         "apps.RAG.retrieval.query_embedder.generate_embeddings",
         return_value=np.ones((1, 1024), dtype=np.float32),
@@ -285,6 +461,21 @@ class ShortTermMemoryTests(TestCase):
         self.assertEqual(len(history), 4)
         self.assertEqual(history[0]["content"], "Question 1")
         self.assertEqual(history[3]["content"], "Answer 2")
+
+    def test_load_from_db_keeps_creation_order_when_message_timestamps_tie(self):
+        expected = ["Question 1", "Answer 1", "Question 2", "Answer 2"]
+        for role, content in zip(
+            ("user", "assistant", "user", "assistant"),
+            expected,
+        ):
+            ChatMessage.objects.create(chat=self.chat, role=role, content=content)
+
+        first_timestamp = ChatMessage.objects.filter(chat=self.chat).first().created_at
+        ChatMessage.objects.filter(chat=self.chat).update(created_at=first_timestamp)
+
+        history = self.memory.get_history(self.chat.id, max_turns=2)
+
+        self.assertEqual([message["content"] for message in history], expected)
 
     def test_clear_history(self):
         self.memory.add_turn(self.chat.id, "Q", "A")
@@ -429,6 +620,99 @@ class RAGPipelineIntegrationTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="pipeline_user", password="pwd")
         self.chat = Chat.objects.create(user=self.user, title="RAG Memory Chat")
+
+    def test_analysis_modes_return_no_result_for_fresh_store_without_metadata(self):
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+
+        for analysis_mode, query in (
+            (True, "Give me a summary of my documents"),
+            (False, "What is the average value in my documents?"),
+        ):
+            with self.subTest(analysis_mode=analysis_mode):
+                with tempfile.TemporaryDirectory() as store_directory:
+                    store_path = Path(store_directory)
+                    loader = IndexLoader(
+                        index_path=store_path / "index.faiss",
+                        metadata_path=store_path / "metadata.json",
+                        dimension=EMBEDDING_DIMENSION,
+                    )
+                    service = RAGService(
+                        loader=loader,
+                        searcher=SimilaritySearcher(loader=loader),
+                        metadata_retriever=MetadataRetriever(loader=loader),
+                    )
+
+                    with patch(
+                        "apps.RAG.retrieval.query_embedder.generate_query_embedding",
+                        return_value=np.ones(EMBEDDING_DIMENSION, dtype=np.float32),
+                    ):
+                        result = run_rag_pipeline(
+                            query=query,
+                            config=RAGConfig(
+                                chat_id=self.chat.id,
+                                user_id=self.user.id,
+                                analysis_mode=analysis_mode,
+                            ),
+                            rag_service=service,
+                            use_memory=False,
+                        )
+
+                    self.assertEqual(
+                        result["answer"],
+                        "I can't find related content in the uploaded documents.",
+                    )
+                    self.assertEqual(result["sources"], [])
+                    self.assertEqual(result["retrieved_chunks"], [])
+
+    def test_analysis_mode_rejects_partial_faiss_metadata_before_using_tables(self):
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+        from apps.RAG.retrieval.exceptions import MetadataNotFoundError
+
+        valid_table = {
+            "extension": ".docx",
+            "user_id": self.user.id,
+            "chat_id": self.chat.id,
+            "chunk_text": (
+                "[TABLE START]\n"
+                "Header: Student Name | Roll Number | Percentage\n"
+                "Row 1: Alpha Student | 101 | 80%\n"
+                "Row 2: Beta Student | 102 | 95%\n"
+                "[TABLE END]"
+            ),
+        }
+        for analysis_mode, query in (
+            (True, "Who scored the highest percentage?"),
+            (False, "Who scored the highest percentage?"),
+        ):
+            with self.subTest(analysis_mode=analysis_mode):
+                loader = MagicMock()
+                loader.get_index.return_value = faiss.IndexFlatL2(EMBEDDING_DIMENSION)
+                loader.get_index.return_value.add(
+                    np.ones((2, EMBEDDING_DIMENSION), dtype=np.float32)
+                )
+                loader.get_metadata.return_value = {"0": valid_table}
+                loader.ensure_fresh.return_value = None
+                service = RAGService(
+                    loader=loader,
+                    searcher=SimilaritySearcher(loader=loader),
+                    metadata_retriever=MetadataRetriever(loader=loader),
+                )
+
+                with patch(
+                    "apps.RAG.retrieval.query_embedder.generate_query_embedding",
+                    return_value=np.ones(EMBEDDING_DIMENSION, dtype=np.float32),
+                ):
+                    with self.assertRaises(MetadataNotFoundError):
+                        run_rag_pipeline(
+                            query=query,
+                            config=RAGConfig(
+                                chat_id=self.chat.id,
+                                user_id=self.user.id,
+                                analysis_mode=analysis_mode,
+                            ),
+                            rag_service=service,
+                            use_memory=False,
+                        )
 
     def test_single_turn_rag_with_memory(self):
         # Mock LLM and searcher for deterministic pipeline testing
@@ -972,6 +1256,174 @@ class MultilingualRAGRegressionTests(TestCase):
                 chat_id=10,
                 user_id=2,
             )
+
+    def test_embedding_migration_initializes_configured_store_outside_cwd(self):
+        import migrate_embeddings
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+
+        with (
+            tempfile.TemporaryDirectory() as store_directory,
+            tempfile.TemporaryDirectory() as other_cwd,
+        ):
+            store_path = Path(store_directory)
+            original_cwd = Path.cwd()
+            try:
+                with override_settings(VECTORSTORE_DIR=store_path):
+                    os.chdir(other_cwd)
+                    migrate_embeddings.initialize()
+            finally:
+                os.chdir(original_cwd)
+
+            self.assertTrue((store_path / "index.faiss").exists())
+            self.assertEqual(faiss.read_index(str(store_path / "index.faiss")).d, EMBEDDING_DIMENSION)
+            self.assertEqual(
+                json.loads((store_path / "metadata.json").read_text(encoding="utf-8")),
+                {},
+            )
+            self.assertTrue((store_path / "index_manifest.json").exists())
+            self.assertFalse(Path(other_cwd, "apps", "RAG", "vectorstore_data").exists())
+
+    def test_embedding_migration_initialization_rolls_back_partial_store(self):
+        import migrate_embeddings
+
+        with tempfile.TemporaryDirectory() as directory:
+            store_path = Path(directory)
+            metadata_path = store_path / "metadata.json"
+            manifest_path = store_path / "index_manifest.json"
+            original_manifest = b'{"previous": true}'
+            manifest_path.write_bytes(original_manifest)
+            original_replace = migrate_embeddings.os.replace
+
+            def fail_metadata_replace(source, destination):
+                if Path(destination) == metadata_path:
+                    raise OSError("simulated metadata replace failure")
+                return original_replace(source, destination)
+
+            with (
+                override_settings(VECTORSTORE_DIR=store_path),
+                patch.object(migrate_embeddings.os, "replace", side_effect=fail_metadata_replace),
+            ):
+                with self.assertRaisesRegex(OSError, "metadata replace failure"):
+                    migrate_embeddings.initialize()
+
+            self.assertFalse((store_path / "index.faiss").exists())
+            self.assertEqual(manifest_path.read_bytes(), original_manifest)
+            self.assertFalse(metadata_path.exists())
+
+            with override_settings(VECTORSTORE_DIR=store_path):
+                migrate_embeddings.initialize()
+
+            self.assertTrue((store_path / "index.faiss").exists())
+            self.assertTrue((store_path / "index_manifest.json").exists())
+            self.assertEqual(json.loads(metadata_path.read_text(encoding="utf-8")), {})
+
+    def test_embedding_migration_rejects_noncontiguous_metadata_ids(self):
+        import migrate_embeddings
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+
+        with tempfile.TemporaryDirectory() as directory:
+            store_path = Path(directory)
+            store = FAISSStore(store_path=store_path)
+            store.get_index().add(
+                np.ones((1, EMBEDDING_DIMENSION), dtype=np.float32)
+            )
+            store.save_index()
+            (store_path / "metadata.json").write_text(
+                json.dumps({"1": {"chunk_text": "Stored chunk"}}),
+                encoding="utf-8",
+            )
+
+            with override_settings(VECTORSTORE_DIR=store_path):
+                with self.assertRaisesRegex(ValueError, "vector IDs and metadata records do not match"):
+                    migrate_embeddings.initialize()
+
+    def test_embedding_migration_rebuild_rejects_noncanonical_metadata_keys(self):
+        import migrate_embeddings
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+
+        with tempfile.TemporaryDirectory() as directory:
+            store_path = Path(directory)
+            index = faiss.IndexFlatL2(EMBEDDING_DIMENSION)
+            index.add(np.ones((1, EMBEDDING_DIMENSION), dtype=np.float32))
+            faiss.write_index(index, str(store_path / "index.faiss"))
+            (store_path / "metadata.json").write_text(
+                json.dumps({"00": {"chunk_text": "Stored chunk"}}),
+                encoding="utf-8",
+            )
+
+            with override_settings(VECTORSTORE_DIR=store_path):
+                with self.assertRaisesRegex(ValueError, "canonical vector IDs"):
+                    migrate_embeddings._rebuild_existing_index()
+
+    def test_embedding_migration_rebuild_accepts_contiguous_ids_above_nine(self):
+        import migrate_embeddings
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+
+        class FakeEmbeddingModel:
+            @staticmethod
+            def get_embedding_dimension():
+                return EMBEDDING_DIMENSION
+
+            @staticmethod
+            def encode(texts, **kwargs):
+                return np.ones((len(texts), EMBEDDING_DIMENSION), dtype=np.float32)
+
+        with tempfile.TemporaryDirectory() as directory:
+            store_path = Path(directory)
+            original = faiss.IndexFlatL2(EMBEDDING_DIMENSION)
+            original.add(np.zeros((11, EMBEDDING_DIMENSION), dtype=np.float32))
+            faiss.write_index(original, str(store_path / "index.faiss"))
+            metadata = {
+                str(index): {"chunk_text": f"Stored chunk {index}"}
+                for index in range(11)
+            }
+            (store_path / "metadata.json").write_text(
+                json.dumps(metadata),
+                encoding="utf-8",
+            )
+
+            with (
+                override_settings(VECTORSTORE_DIR=store_path),
+                patch.object(migrate_embeddings, "get_embedding_model", return_value=FakeEmbeddingModel()),
+            ):
+                migrate_embeddings._rebuild_existing_index()
+
+            rebuilt = faiss.read_index(str(store_path / "index.faiss"))
+            self.assertEqual(rebuilt.ntotal, 11)
+            self.assertEqual(
+                json.loads((store_path / "metadata.json").read_text(encoding="utf-8")),
+                metadata,
+            )
+
+    def test_embedding_migration_refuses_missing_chunk_text_without_changing_store(self):
+        import migrate_embeddings
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+
+        with tempfile.TemporaryDirectory() as directory:
+            store_path = Path(directory)
+            index_path = store_path / "index.faiss"
+            metadata_path = store_path / "metadata.json"
+            index = faiss.IndexFlatL2(EMBEDDING_DIMENSION)
+            index.add(np.ones((1, EMBEDDING_DIMENSION), dtype=np.float32))
+            faiss.write_index(index, str(index_path))
+            metadata_path.write_text(
+                json.dumps({"0": {"filename": "missing-text.pdf"}}),
+                encoding="utf-8",
+            )
+            original_index = index_path.read_bytes()
+            original_metadata = metadata_path.read_bytes()
+
+            with (
+                override_settings(VECTORSTORE_DIR=store_path),
+                patch.object(migrate_embeddings, "get_embedding_model") as get_model,
+            ):
+                with self.assertRaisesRegex(ValueError, "no stored chunk text"):
+                    migrate_embeddings._rebuild_existing_index()
+
+            get_model.assert_not_called()
+            self.assertEqual(index_path.read_bytes(), original_index)
+            self.assertEqual(metadata_path.read_bytes(), original_metadata)
+            self.assertEqual(list(store_path.glob("*.backup-*")), [])
 
     def test_explicit_rebuild_preserves_backups_and_reembeds_metadata_chunks(self):
         import migrate_embeddings

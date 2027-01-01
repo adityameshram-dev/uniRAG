@@ -375,8 +375,11 @@ def chat(request):
     except EmbeddingError as exc:
         logger.exception("Embedding failed for user %s", request.user.id)
         return JsonResponse(
-            {"success": False, "error": NO_RESULT_MESSAGE},
-            status=500,
+            {
+                "success": False,
+                "error": "Embedding service unavailable. Please try again later.",
+            },
+            status=503,
         )
 
     except LLMConnectionError as exc:

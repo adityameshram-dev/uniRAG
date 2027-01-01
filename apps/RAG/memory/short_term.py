@@ -130,7 +130,7 @@ class ShortTermMemory:
 
             messages = (
                 ChatMessage.objects.filter(chat_id=chat_id)
-                .order_by("-created_at")[:max_messages]
+                .order_by("-created_at", "-id")[:max_messages]
             )
             chronological = reversed(list(messages))
             return [

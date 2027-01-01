@@ -1,17 +1,19 @@
 # UniRAG Bug Fix Progress
 
-**Branch:** `fix/phase-1-p0` (branched from `main` at `132e848`)  
-**Pre-existing user change preserved:** `.gitignore` (`/logs`)  
-**Last updated:** 2026-12-29
+**Current branch:** `main` (`c51cd8f`, `origin/main` at audit start)
+**Working tree at audit start:** clean (no pre-existing modifications)
+**Last updated:** 2027-01-01
+
+> The Phase 1 results below are historical evidence recorded on `fix/phase-1-p0`; this session audited the current `main` checkout and did not switch branches. The working tree was clean at audit start. New status below reflects only commands run during this session.
 
 ## Summary
 
-Phase 1 (P0 Critical) code fixes and audit findings **MBF-001, MBF-002, MBF-003, MBF-004, F-01, N-01, N-02, N-03, N-04, N-05, N-06** are all **FIXED / VERIFIED** (**131/131 tests passing**, desktop & non-desktop `manage.py check` passing, `makemigrations --check --dry-run` clean). Only **F-02** (historical secrets in Git history — requires maintainer approval & coordination for history rewrite) remains **BLOCKED**, and platform smoke gates (**MBF-022** packaged desktop exe, **MBF-023** live MySQL, **MBF-024** live SMTP, **MBF-018** live Ollama RAG) remain **DEFERRED** to their scheduled phases. Phase 2–4 have not been started and are awaiting approval.
+Phase 1 (P0 Critical) code fixes and audit findings **MBF-001, MBF-002, MBF-003, MBF-004, F-01, N-01, N-02, N-03, N-04, N-05, N-06** are recorded as **FIXED / VERIFIED** from prior branch work (**131/131 tests passing**, desktop & non-desktop `manage.py check` passing, `makemigrations --check --dry-run` clean). Only **F-02** (historical secrets in Git history — requires maintainer approval & coordination for history rewrite) remains **BLOCKED**. Phase 2 was revalidated end-to-end, including the live owned-document/Ollama workflow, and is **COMPLETED / CLOSED**.
 
 | Phase | Scope | Status |
 |---|---|---|
 | Phase 1 (P0) | MBF-002, MBF-003, MBF-001, MBF-004 + audit findings | CLOSED FOR CODE (F-02 BLOCKED ON HISTORY-REWRITE APPROVAL) |
-| Phase 2 (P1) | MBF-007, MBF-005, MBF-006, MBF-008, MBF-009, MBF-018 | NOT STARTED |
+| Phase 2 (P1) | MBF-007, MBF-005, MBF-006, MBF-008, MBF-009, MBF-018 | COMPLETED / CLOSED — 6/6 verified; opt-in full suite including live MBF-018 passed 159/159 |
 | Phase 3 (P2) | MBF-010, MBF-011, MBF-012, MBF-013, MBF-014, MBF-015, MBF-016 | NOT STARTED |
 | Phase 4 (P3 & Gaps) | MBF-019, MBF-020, MBF-017, MBF-021, MBF-022, MBF-023, MBF-024 | NOT STARTED |
 
@@ -175,14 +177,134 @@ Fresh test suite verification: `UNIRAG_DESKTOP=1 .venv\Scripts\python.exe manage
 
 ---
 
-## Phase 2 — P1 High (NOT STARTED)
+## Phase 2 — P1 High
 
-- MBF-007: Handle missing/empty FAISS metadata safely — **NOT STARTED**
-- MBF-005: Never mark empty or zero-chunk documents as completed — **NOT STARTED**
-- MBF-006: Return distinct embedding infrastructure errors — **NOT STARTED**
-- MBF-008: Sanitize PDF exceptions and prevent filesystem path leakage — **NOT STARTED**
-- MBF-009: Remove hardcoded BLIP model paths — **NOT STARTED**
-- MBF-018: Investigate same-chat document retrieval with newly uploaded & indexed doc — **NOT STARTED**
+### MBF-007 — Missing / empty FAISS metadata handling
+- **Status:** **VERIFIED** — empty/new stores now yield the safe no-document response through standard retrieval, both table-analysis pathways, and the authenticated chat endpoint. Non-empty indexes with empty metadata remain integrity errors.
+- **Root cause verified:** `SimilaritySearcher.search()` attempted to load chat metadata before checking whether the FAISS index had any vectors. A fresh store creates a valid zero-vector index but has no `metadata.json`, so `_load_metadata()` raised `MetadataNotFoundError`; the workspace chat view maps that retrieval error to HTTP 500. Separately, an empty metadata dictionary with a non-empty index was interpreted as “no vectors for this chat” (or silently yielded no records on an unscoped search), hiding an index/metadata integrity failure.
+- **Migration test investigation:** The existing rebuild test was not outdated. `git log --all -- migrate_embeddings.py` shows it existed in commit `4b69e48` and was deleted in `2337e90` (“Stop tracking ignored files”). The README still documents `python migrate_embeddings.py --rebuild`, and `FAISSStore` still directs operators to that command when its embedding manifest is missing or incompatible. Restoring a real migration utility is therefore required; the historical implementation was adapted to use `settings.VECTORSTORE_DIR`, current vectorstore locking, validation, and timestamped backups.
+- **Files modified:**
+  - `migrate_embeddings.py` — restore the documented initialize/rebuild CLI; resolve all storage paths through `get_vectorstore_path()`, lock mutations, validate canonical metadata IDs/chunk text and embeddings, preserve timestamped backups, stage files before replacement, and roll back newly-created files without deleting pre-existing manifests if empty-store initialization fails partway through.
+  - `apps/RAG/retrieval/search.py` — check `index.ntotal` before metadata access and raise `EmptyIndexError` for a fresh zero-vector store; for non-empty indexes, require exact contiguous vector-ID keys and dict-shaped metadata records for scoped and unscoped search, raising `MetadataNotFoundError` on mismatch. Export the same integrity validator used by special analysis paths.
+  - `apps/RAG/pipeline.py` — let zero-vector table-analysis requests fall through to normal empty handling, and validate non-empty index/metadata integrity before either table-analysis path reads records.
+  - `apps/RAG/vectorstore/index.py` — validate exact existing vector-ID keys and dict records before append; reject non-dict incoming single/batch metadata before FAISS mutates.
+  - `apps/RAG/tests.py` — add MBF-007 retrieval/analysis/indexer regressions for missing, empty, partial-ID, invalid existing records, and invalid incoming single/batch records, plus migration tests for configured-path initialization, partial rollback preserving existing manifests, noncontiguous/noncanonical IDs, missing text, and backup/rebuild; also add a tied-timestamp history-order regression.
+  - `apps/workspace/tests.py` — add an authenticated chat endpoint regression for a fresh store, asserting HTTP 200, the normal no-document answer, and empty sources/chunks.
+  - `apps/RAG/memory/short_term.py` — order by descending message ID as a tie-breaker, so reversing latest messages preserves chronological order when `created_at` timestamps tie. This is a separate deterministic-ordering correction surfaced by the full suite.
+- **TDD evidence:** The empty-index/missing-metadata test first errored with `MetadataNotFoundError` at `IndexLoader._validate_metadata_path()`. The scoped empty-metadata test first errored with `EmptyIndexError` instead of identifying the inconsistent metadata. After implementation, all three focused regression tests passed. The unscoped integrity test was also run before its correction and failed because no `MetadataNotFoundError` was raised; after moving metadata validation ahead of the scoped/unscoped branch, it passed. A reviewer identified analysis-mode metadata preloads that still failed before reaching retrieval; the new test reproduced errors in both paths before the pipeline guard, then passed after the guard.
+- **Tests executed in this session:**
+  - RED: `manage.py test apps.RAG.tests.RetrievalUnitTests.test_scoped_search_treats_missing_metadata_on_empty_index_as_no_documents -v 2` — **1 error**, expected; exposed `MetadataNotFoundError` for a zero-vector index with no metadata.
+  - RED: `manage.py test ...test_scoped_search_treats_missing_metadata_on_empty_index_as_no_documents ...test_scoped_search_rejects_empty_metadata_for_nonempty_index -v 2` — **2 errors**, expected; confirmed both misclassifications.
+  - RED (review-driven unscoped case): `manage.py test apps.RAG.tests.RetrievalUnitTests.test_unscoped_search_rejects_empty_metadata_for_nonempty_index -v 2` — **1 failure**, expected; empty metadata was not rejected.
+  - GREEN: all retrieval and analysis-path MBF-007 regressions — **4/4 passed** (`manage.py test` with the three `RetrievalUnitTests` and `RAGPipelineIntegrationTests.test_analysis_modes_return_no_result_for_fresh_store_without_metadata`).
+  - Authenticated route-level chat regression: **1/1 passed**; HTTP 200 returned the normal no-document answer with empty sources/chunks.
+  - Migration tests (configured-path initialize, missing-text refusal, and existing rebuild/backup case): **3/3 passed** after restoring the module. Before implementation, all three failed with the expected `ModuleNotFoundError` for the missing module.
+  - Migration initialization rollback test: **1/1 passed** after staging metadata and rolling back partial new-store files on replacement failure; the initial regression failed because initialization left the FAISS index behind.
+  - Review-driven metadata integrity regressions: partial IDs and non-dict records both reproduced retrieval errors/failures before strict validation; the scoped/unscoped and migration integrity tests now pass.
+  - Final review found the append API also accepted malformed *new* metadata. Single and batch add tests failed before the new input guard; both now reject non-dict records before mutating FAISS, and the persisted empty store remains unchanged.
+  - Review-driven migration edge regressions: rebuild with key `"00"` failed its test before canonical-key validation; partial initialization with a pre-existing manifest is tested to preserve original bytes. The affected migration regression group passed **4/4**.
+  - Final migration review found valid contiguous IDs above 9 were rejected due to lexicographic string sorting. The 11-vector rebuild regression failed before the set-based canonical-ID check; it and the noncanonical `"00"` rejection test now pass (**2/2**).
+  - Review-driven table-analysis bypass regression: a real highest-percentage DOCX table with a partial metadata mapping first returned an answer without raising; the pipeline now validates index/metadata integrity before either analysis path consumes table records.
+  - Initial full suite after migration restoration: **138 discovered, exit 1, 2 errors** in table-analysis fake loaders missing `get_index()`; updated those test doubles to represent a non-empty index, then the affected table-analysis tests passed **2/2**.
+  - That full run then exposed **1 failure** in DB short-term-memory history ordering when message timestamps tied. A dedicated regression failed red with reverse order; after adding the stable ID tie-break, the new test and existing DB history test passed **2/2**.
+  - First complete suite after table/memory regressions were addressed: **139 tests in 94.528s, exit 0**.
+  - Full Django suite after initial P1 work (`apps.RAG.tests apps.RAG.test_table_analysis apps.workspace.tests apps.accounts.tests apps.documents.tests --verbosity 2`): **146 tests in 107.306s, exit 0, OK** — passed 146, failed 0, errors 0, skipped 0.
+  - Full Django suite after review-driven metadata, path-sanitization, and error-classification hardening (before later edge cases): **151 tests in 114.063s, exit 0, OK** — passed 151, failed 0, errors 0, skipped 0.
+  - Migration regression group including canonical key `"00"`, initialization rollback, noncontiguous IDs, and backup/rebuild passed **4/4**.
+  - The stricter table-analysis integrity check exposed an old fake fixture using a nonnumeric `"foreign"` key; that fixture was corrected to model a real contiguous FAISS vector ID. Its table-scope regression passed **1/1**.
+  - **Final complete Django suite with real MBF-018 enabled after all review fixes** (`UNIRAG_DESKTOP=1`, `UNIRAG_RUN_LIVE_RAG_TESTS=1`, isolated `LOCALAPPDATA`; `manage.py test apps.RAG.tests apps.RAG.test_table_analysis apps.workspace.tests apps.accounts.tests apps.documents.tests --verbosity 2`): **159 tests in 186.891s, exit 0, OK** — passed 159, failed 0, errors 0, skipped 0. `LiveRAGIntegrationTests.test_real_pdf_upload_same_chat_retrieval_and_ollama_grounding` ran and passed; it was not skipped.
+  - `manage.py check` — **PASS**, 0 silenced.
+  - `git diff --check` — **PASS**.
+- **Review:** An independent read-only review identified that empty metadata also needed validation for unscoped searches; regression coverage was added and verified red/green.
+- **Review follow-up:** Reviews identified equal-count but misaligned IDs/non-dict records and table-analysis branches bypassing checks. Retrieval, index append, migration initialization/rebuild, and analysis paths validate exact canonical vector IDs and dict records before using metadata; tests cover malformed forms and analysis modes.
+- **Remaining risks:** Live Ollama or a newly uploaded real document was not part of MBF-007; that belongs to MBF-018. Corrupt non-empty metadata continues to raise a retrieval integrity error and is sanitized by the existing workspace error handler.
+
+### MBF-005 — Empty / zero-chunk documents marked completed
+- **Status:** **VERIFIED** — empty extraction is now reported as `no_text` / not indexed, while non-empty successfully indexed documents remain `completed`.
+- **Root cause verified:** `process_document()` silently returned `None` when chunking produced no chunks, and `UploadService.process_done()` treated every normal return as successful completion, set `extracted=True`, and returned `status: completed` with an empty preview.
+- **Files modified:**
+  - `apps/RAG/pipeline.py` — return an explicit boolean from `process_document()` (`False` for unsupported or zero-chunk input; `True` only after vectors are stored).
+  - `apps/workspace/services/upload_service.py` — map a false indexing outcome to `status: no_text`, an explanatory per-file message, and a persisted terminal session status so repeat `/done/` requests do not redo extraction. Keep normal indexed files on the existing completed path.
+  - `apps/workspace/tests.py` — add authenticated endpoint regressions for empty PDF extraction and successful indexing, including no-retry behavior for `no_text`.
+  - `static/JS/index.js` — render `no_text` distinctly as a non-success status and display the explanation as a tooltip.
+- **TDD evidence:** The empty-PDF endpoint regression first failed because the response reported `completed` with an empty preview. After implementation, the empty-PDF case reports `no_text`, does not index, and is not retried; the positive successful-index case remains `completed`.
+- **Tests executed:** `WorkspacePageTests.test_done_reports_empty_pdf_as_no_text_not_completed` and `WorkspacePageTests.test_done_keeps_successfully_indexed_document_completed` — **2/2 passed**. The final opt-in full suite passed 159/159, including these cases.
+- **Remaining risks:** Browser visual behavior of the `no text` feed status has not been run in Playwright. The complete Django suite passed after these changes.
+
+### MBF-006 — Embedding infrastructure errors reported as no-document
+- **Status:** **VERIFIED** — embedding failures return a distinct sanitized HTTP 503; the normal empty-index no-document response remains HTTP 200.
+- **Root cause verified:** The chat view caught `EmbeddingError` but returned `NO_RESULT_MESSAGE` with HTTP 500, conflating model/infrastructure failure with a valid empty retrieval result.
+- **Files modified:**
+  - `apps/workspace/views.py` — return HTTP 503 and “Embedding service unavailable. Please try again later.” for `EmbeddingError`; log the detailed exception server-side.
+  - `apps/workspace/tests.py` — add an endpoint regression asserting the 503 message differs from the no-document answer.
+- **TDD evidence:** The new authenticated endpoint regression first failed because the view returned HTTP 500. After the specific error mapping, it passed, alongside the MBF-007 fresh-store endpoint regression (2/2).
+- **Tests executed:** `WorkspacePageTests.test_chat_reports_embedding_infrastructure_failure_separately` and `WorkspacePageTests.test_chat_with_fresh_store_returns_no_document_response` — **2/2 passed**. The final complete suite including live MBF-018 passed 159/159.
+- **Remaining risks:** No live missing-model machine setup was run; the typed exception contract was exercised with a deterministic fault-injection test. User-facing 503 copy is implemented in the JSON response.
+
+### MBF-008 — Corrupt PDF exceptions expose filesystem paths
+- **Status:** **VERIFIED** — corrupt PDF responses now return stable path-free user copy; the full exception remains in server logs.
+- **Root cause verified:** `UploadService.process_done()` logged the exception and also serialized `str(exc)` into the API result. PyMuPDF’s `FileDataError` embeds the absolute uploaded path in its message.
+- **Files modified:**
+  - `apps/workspace/services/upload_service.py` — separate extraction from indexing failure handling; retain full `logger.exception()` details, sanitize PDF extraction failures, sanitize non-PDF extraction failures, and use distinct generic indexing-failure copy so valid PDFs are not mislabeled corrupt.
+  - `apps/workspace/tests.py` — add authenticated endpoint regressions for corrupt PDF bytes, non-PDF path leakage, and a valid PDF whose indexing step fails; assert returned JSON contains no local path and the correct error class.
+- **TDD evidence:** The regression first failed with PyMuPDF’s raw “Failed to open file …” message, containing the absolute temporary path; after sanitization it passed while captured logs still contained the exception traceback.
+- **Tests executed:** corrupt-PDF, PDF-indexing-failure, non-PDF extraction-path, zero-chunk, and successful-index endpoint regressions — **5/5 passed**. Failure traces remain in logs, not JSON responses.
+- **Remaining risks:** Password-protected PDFs remain grouped under the stable safe copy; specialized password error wording is tracked separately as MBF-010 (P2). The final complete suite including live MBF-018 passed 159/159.
+
+### MBF-009 — BLIP model path is machine-specific
+- **Status:** **VERIFIED** — model loading now uses a configurable local directory and missing/invalid model files raise a typed user-safe exception instead of relying on the developer's absolute path.
+- **Root cause verified:** `image_extractor.py` passed the hardcoded `D:\models\blip-image-captioning-base` path directly to both Transformers loaders, preventing other machines and packaged desktop installs from selecting their local offline model.
+- **Files modified:**
+  - `uniRAG/settings.py` — define `BLIP_MODEL_PATH` from `UNIRAG_BLIP_MODEL_PATH`, defaulting to `BASE_DIR/models/blip-image-captioning-base`.
+  - `apps/documents/extractors/image_extractor.py` — remove the absolute path; resolve relative model paths from `BASE_DIR`; validate the configured directory; load both processor/model using `local_files_only=True`; define `ImageModelUnavailableError`; log detailed load failures while raising a sanitized typed error.
+  - `apps/documents/tests.py` — verify absolute and relative configured directories are resolved correctly and a missing directory raises the typed error without attempting model loading.
+  - `.env.example` — document the optional local model directory variable; no weights are included.
+  - `README.md` — explain local placement/configuration and that runtime never downloads BLIP weights.
+- **TDD evidence:** The configured-path test first failed because the extractor called `from_pretrained()` with the hardcoded D: path instead of the configured directory. The missing-directory test first failed because no typed error was raised. The relative-path test verifies resolution against project `BASE_DIR`.
+- **Tests executed:** `ImageExtractorModelTests` configured absolute path, relative project path, and missing model directory — **3/3 passed**. Editor diagnostics reported no errors in changed Python files; the final complete suite including live MBF-018 passed 159/159.
+- **Remaining risks:** A real BLIP checkpoint and EasyOCR/image extraction were not run; operators must supply local model files. This is a platform/model availability limitation, not an unverified path-selection behavior.
+
+### MBF-018 — Real same-chat retrieval and grounded Ollama answer
+- **Status:** **VERIFIED** — live service and full real-document-to-answer integration test passed; no Ollama or retrieval mocks were used in this acceptance test.
+- **Environment observed:** `RAGConfig` resolved `http://localhost:11434` and `qwen3:1.7b` (`think=False`). `ollama list` showed `qwen3:1.7b` installed; `GET /api/tags` returned HTTP 200 and listed that model. Earlier refusal was transient; the service was available for the completed run.
+- **Real workflow test:** `LiveRAGIntegrationTests.test_real_pdf_upload_same_chat_retrieval_and_ollama_grounding` generated valid text PDFs in test setup and exercised the authenticated workspace upload/done/chat HTTP endpoints with a real local PDF extractor, local `BAAI/bge-m3` model, FAISS, metadata, retrieval, and Ollama generation. No LLM, embedding, extractor, or search component was mocked.
+- **Verified evidence in the test:**
+  - Uploaded `aurora-report.pdf` with unique fact `ORCHID-PLUM-7319`; `/done/` returned `completed` and a preview containing extracted content.
+  - BGE-M3 model weights loaded; FAISS index dimension and manifest were asserted as 1024 / `BAAI/bge-m3`; metadata keys matched every vector ID and owner/chat metadata contained the unique chunk.
+  - Immediately queried in the same authenticated chat. The real Ollama answer included `ORCHID-PLUM-7319`; retrieved chunks carried the same `chat_id`; returned sources attributed evidence to the uploaded stored filename.
+  - Repeated the question; answer remained grounded in the unique fact.
+  - Uploaded a second PDF into the same chat and verified its unique chunk plus metadata/index count consistency.
+  - Asked an unrelated Europa launch-window question; the answer was the exact no-document response and sources were empty.
+  - Uploaded a third document into a separate chat and confirmed the first chat did not retrieve its unique `MAPLE-EMBER-9062` fact.
+  - Switched to another authenticated user and confirmed access to the first user’s chat returned 404.
+- **Test evidence:** The strengthened live integration test, including the model manifest/dimension and second-upload metadata checks, ran within the final opt-in full suite. It passed and was not skipped: **159 tests total, 0 failures, 0 errors, 0 skips, exit 0**.
+- **Remaining risks:** This verifies the active local Windows/Ollama/installed-model environment, not every packaged desktop or machine configuration. Probabilistic models can vary; assertions target exact unique facts, retrieved source ownership, attribution, and refusal on unsupported/cross-scope questions.
+
+### Phase 2 Closure Matrix
+
+| Bug | Final status | Evidence |
+|---|---|---|
+| MBF-007 | VERIFIED | Empty store, missing metadata, malformed/partial metadata, analysis path, index append and migration integrity tests. |
+| MBF-005 | VERIFIED | Empty-PDF `no_text`, repeat request and successful-index status tests; frontend syntax check. |
+| MBF-006 | VERIFIED | Typed embedding failure returns safe 503; no-document stays 200. |
+| MBF-008 | VERIFIED | PDF and non-PDF extraction errors sanitized; PDF indexing failure distinctly classified; detailed logs retained. |
+| MBF-009 | VERIFIED | Configured absolute and relative BLIP paths, offline loading, missing-path typed error and documentation tests. |
+| MBF-018 | VERIFIED | Live real-PDF upload → extraction → BGE-M3 → FAISS → same-chat retrieval → Ollama grounding, repeated query, multiple uploads, unsupported query and isolation assertions. |
+
+### Phase 2 closure summary — 2027-01-01
+
+- Total Phase 2 bugs: **6**.
+- Verified / closed: **6** (MBF-007, MBF-005, MBF-006, MBF-008, MBF-009, MBF-018).
+- Blocked Phase 2 bugs: **0**.
+- Remaining Phase 2 issues: **0**.
+- Unverified Phase 2 acceptance criteria: **0** within the declared local test environment and acceptance scope.
+- Full opt-in Django suite including live MBF-018: **159 passed, 0 failed, 0 errors, 0 skipped; exit 0**.
+- Django system check: **PASS**, 0 silenced. Migration consistency: **PASS**, no model changes. `node --check static/JS/index.js`: **PASS**. `git diff --check`: **PASS**.
+- Current branch at audit: `main`; unrelated pre-existing changes at audit start: none. Final scope includes `.gitignore` unignore for the restored `migrate_embeddings.py`; no database deletion prompt was accepted and no Git history/branch operation was performed.
+
+**PHASE 2 — COMPLETED / CLOSED**
+
+**Change history (2027-01-01):** Audited preserved Phase 2 changes; restored the documented ignored migration utility and made it visible to Git; hardened FAISS metadata validation, empty-document outcomes, embedding/PDF errors, local BLIP configuration, and completed the live Ollama grounded-RAG acceptance test. Final opt-in suite included the real live integration test.
 
 ## Phase 3 — P2 Medium (NOT STARTED)
 
