@@ -271,8 +271,20 @@ class UploadService:
                     image_data = extracted
                 else:
                     extracted_text = extracted
+            except Exception as exc:
+                logger.exception("Extraction failed for %s", file_path)
+                rec["extraction_error"] = True
+                request.session.modified = True
+                results.append({
+                    "filename": rec["name"],
+                    "status": "error",
+                    "error": cls._safe_extraction_error(rec.get("type"), exc),
+                })
+                all_success = False
+                continue
 
-                process_document(
+            try:
+                indexed = process_document(
                     extracted_text,
                     file_path,
                     rec["type"],
@@ -282,31 +294,58 @@ class UploadService:
                     image_data=image_data,
                     original_name=rec.get("name"),
                 )
-
-                rec["extracted"] = True
-                request.session.modified = True
-
-                results.append({
-                    "filename": rec["name"],
-                    "type": rec["type"],
-                    "status": "completed",
-                    "text_preview": extracted_text[:200] if extracted_text else "",
-                })
-            except Exception as exc:
-                logger.exception("Extraction failed for %s", file_path)
+            except Exception:
+                logger.exception("Indexing failed for extracted document %s", file_path)
                 rec["extraction_error"] = True
                 request.session.modified = True
                 results.append({
                     "filename": rec["name"],
                     "status": "error",
-                    "error": str(exc),
+                    "error": "Document was extracted but could not be indexed. Please try again later.",
                 })
                 all_success = False
+                continue
+
+            rec["extracted"] = True
+            if not indexed:
+                rec["status"] = "no_text"
+                request.session.modified = True
+                results.append({
+                    "filename": rec["name"],
+                    "type": rec["type"],
+                    "status": "no_text",
+                    "error": "No extractable text was found; this file was not indexed.",
+                    "text_preview": extracted_text[:200] if extracted_text else "",
+                })
+                continue
+
+            rec["status"] = "completed"
+            request.session.modified = True
+
+            results.append({
+                "filename": rec["name"],
+                "type": rec["type"],
+                "status": "completed",
+                "text_preview": extracted_text[:200] if extracted_text else "",
+            })
 
         return {
             "success": all_success,
             "results": results,
         }
+
+    @staticmethod
+    def _safe_extraction_error(file_type: str | None, exc: Exception) -> str:
+        normalized_type = (file_type or "").lower()
+        if normalized_type == "pdf":
+            return "Could not read PDF. The file may be corrupt or password-protected."
+        if normalized_type == "image" and type(exc).__name__ == "ImageModelUnavailableError":
+            return "Image captioning model unavailable. Configure the local BLIP model directory."
+        display_type = {"docx": "DOCX", "image": "image", "audio": "audio"}.get(
+            normalized_type,
+            "document",
+        )
+        return f"Could not read {display_type} file. Please verify that it is valid."
 
     @staticmethod
     def _upload_dir(user_id: int) -> Path:

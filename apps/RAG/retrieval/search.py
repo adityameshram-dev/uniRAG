@@ -19,10 +19,25 @@ import numpy as np
 from apps.RAG.retrieval.exceptions import (
     DimensionMismatchError,
     EmptyIndexError,
+    MetadataNotFoundError,
 )
 from apps.RAG.retrieval.loader import IndexLoader, get_index_loader
 
 logger = logging.getLogger(__name__)
+
+
+def validate_metadata_integrity(index: Any, metadata: dict[str, Any]) -> None:
+    """Reject metadata that cannot identify every vector in ``index``."""
+    expected_ids = {str(vector_id) for vector_id in range(index.ntotal)}
+    if (
+        set(metadata) != expected_ids
+        or any(not isinstance(record, dict) for record in metadata.values())
+    ):
+        from apps.RAG.retrieval.exceptions import MetadataNotFoundError
+
+        raise MetadataNotFoundError(
+            "FAISS vector IDs and metadata records do not match."
+        )
 
 
 class SimilaritySearcher:
@@ -79,8 +94,18 @@ class SimilaritySearcher:
         query_dim = query_embedding.shape[1]
         self.loader.validate_query_dimension(query_dim)
 
+        # A fresh store has a valid zero-vector index but no metadata file
+        # until the first document is indexed. Classify that state as an empty
+        # index before attempting chat-scoped metadata filtering.
+        if index.ntotal == 0:
+            raise EmptyIndexError(
+                "FAISS index contains no vectors; nothing to search."
+            )
+
+        metadata = self.loader.get_metadata()
+        validate_metadata_integrity(index, metadata)
+
         if chat_id is not None:
-            metadata = self.loader.get_metadata()
             allowed_ids = [
                 int(vector_id)
                 for vector_id, record in metadata.items()
@@ -111,11 +136,6 @@ class SimilaritySearcher:
             original_ids = list(range(index.ntotal))
 
         ntotal = index.ntotal
-        if ntotal == 0:
-            raise EmptyIndexError(
-                "FAISS index contains no vectors; nothing to search."
-            )
-
         # FAISS caps the number of results at index size.
         k = min(top_k, ntotal)
 

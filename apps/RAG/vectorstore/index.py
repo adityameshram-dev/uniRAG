@@ -108,6 +108,10 @@ class VectorIndexer:
             embedding = embedding.reshape(1, -1)
 
         self._validate_dimension(embedding)
+        if not isinstance(metadata, dict):
+            raise MetadataNotFoundError(
+                "New vector metadata records must be dictionaries."
+            )
 
         with vectorstore_lock(self.store.store_path):
             self._refresh_from_disk()
@@ -126,6 +130,10 @@ class VectorIndexer:
         invalidate_index_loader()
 
     def save_metadata(self, vector_id, metadata):
+        if not isinstance(metadata, dict):
+            raise MetadataNotFoundError(
+                "Vector metadata records must be dictionaries."
+            )
         with vectorstore_lock(self.store.store_path):
             all_metadata = self._load_all_metadata()
             all_metadata[str(vector_id)] = metadata
@@ -176,11 +184,14 @@ class VectorIndexer:
         return data
 
     def _validate_metadata_count(self, all_metadata: dict) -> None:
-        if len(all_metadata) != self.index.ntotal:
+        expected_ids = {str(vector_id) for vector_id in range(self.index.ntotal)}
+        if (
+            set(all_metadata) != expected_ids
+            or any(not isinstance(record, dict) for record in all_metadata.values())
+        ):
             raise MetadataNotFoundError(
-                f"FAISS contains {self.index.ntotal} vectors but metadata "
-                f"contains {len(all_metadata)} records; refusing to add "
-                "vectors to an inconsistent index."
+                "FAISS vector IDs and metadata records do not match; refusing "
+                "to add vectors to an inconsistent index."
             )
 
     def _write_all_metadata(self, all_metadata):
@@ -201,6 +212,10 @@ class VectorIndexer:
         if embeddings.ndim != 2 or embeddings.shape[0] != len(metadata_list):
             raise ValueError(
                 "Embedding rows and metadata records must have matching counts."
+            )
+        if any(not isinstance(metadata, dict) for metadata in metadata_list):
+            raise MetadataNotFoundError(
+                "New vector metadata records must be dictionaries."
             )
         self._validate_dimension(embeddings)
 

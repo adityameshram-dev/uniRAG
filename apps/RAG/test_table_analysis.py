@@ -1,5 +1,6 @@
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from docx import Document
@@ -319,7 +320,7 @@ class TableAnalysisTests(SimpleTestCase):
 
     def test_pipeline_uses_all_scoped_docx_rows_for_analytics(self):
         metadata = {str(index): row for index, row in enumerate(self.records)}
-        metadata["foreign"] = {
+        metadata[str(len(self.records))] = {
             "extension": ".docx",
             "document_type": "docx",
             "filename": "other-results.docx",
@@ -337,6 +338,9 @@ class TableAnalysisTests(SimpleTestCase):
         class FakeLoader:
             def ensure_fresh(self):
                 pass
+
+            def get_index(self):
+                return SimpleNamespace(ntotal=len(metadata))
 
             def get_metadata(self):
                 return metadata
@@ -654,6 +658,9 @@ class GeneralTableAnalysisTests(SimpleTestCase):
         class FakeLoader:
             def ensure_fresh(self):
                 pass
+
+            def get_index(self):
+                return SimpleNamespace(ntotal=len(metadata))
 
             def get_metadata(self):
                 return metadata

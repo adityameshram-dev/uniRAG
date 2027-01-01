@@ -89,6 +89,16 @@ if DESKTOP_MODE:
 else:
     VECTORSTORE_DIR = BASE_DIR / "apps" / "RAG" / "vectorstore_data"
 
+# Optional local-only image caption model directory. Model weights are not
+# bundled; image extraction reports a typed error until operators configure
+# this path and place the BLIP processor/model files there.
+BLIP_MODEL_PATH = Path(
+    os.getenv(
+        "UNIRAG_BLIP_MODEL_PATH",
+        str(BASE_DIR / "models" / "blip-image-captioning-base"),
+    )
+).expanduser()
+
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/

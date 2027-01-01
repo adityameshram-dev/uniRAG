@@ -1,10 +1,14 @@
 import json
+import os
 import shutil
 import tempfile
 from pathlib import Path
+from unittest.mock import MagicMock, patch
+from unittest import skipUnless
 
 import faiss
 import numpy as np
+import pymupdf
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
@@ -74,6 +78,482 @@ class WorkspacePageTests(TestCase):
 
         filtered = apply_filters(records, {"chat_id": 7})
         self.assertEqual([record["text"] for record in filtered], ["right chat"])
+
+    def test_chat_with_fresh_store_returns_no_document_response(self):
+        from apps.RAG.retrieval.loader import IndexLoader
+
+        chat = Chat.objects.create(user=self.user, title="Fresh chat")
+        memory_manager = MagicMock()
+        memory_manager.get_memory_context.return_value = {
+            "rewritten_query": None,
+            "combined_memory_prompt": "",
+        }
+
+        with tempfile.TemporaryDirectory() as vector_dir:
+            with (
+                override_settings(VECTORSTORE_DIR=Path(vector_dir)),
+                patch.object(IndexLoader, "_instance", None),
+                patch(
+                    "apps.RAG.memory.get_memory_manager",
+                    return_value=memory_manager,
+                ),
+                patch(
+                    "apps.RAG.retrieval.query_embedder.generate_embeddings",
+                    return_value=np.ones(
+                        (1, EMBEDDING_DIMENSION), dtype=np.float32
+                    ),
+                ),
+            ):
+                response = self.client.post(
+                    reverse("workspace_chat"),
+                    {
+                        "question": "What information is in my documents?",
+                        "chat_id": chat.id,
+                    },
+                )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(
+            payload["answer"],
+            "I can't find related content in the uploaded documents.",
+        )
+        self.assertEqual(payload["sources"], [])
+        self.assertEqual(payload["retrieved_chunks"], [])
+
+    def test_done_reports_empty_pdf_as_no_text_not_completed(self):
+        chat = Chat.objects.create(user=self.user, title="Empty PDF chat")
+        with tempfile.TemporaryDirectory() as directory:
+            media_root = Path(directory)
+            upload_path = media_root / "uploads" / str(self.user.id) / "empty.pdf"
+            upload_path.parent.mkdir(parents=True)
+            upload_path.write_bytes(b"empty pdf fixture")
+
+            with override_settings(MEDIA_ROOT=media_root):
+                session = self.client.session
+                session["uploaded_files"] = [
+                    {
+                        "name": "empty.pdf",
+                        "type": "pdf",
+                        "path": str(upload_path.relative_to(media_root)),
+                        "stored_as": "empty.pdf",
+                        "chat_id": chat.id,
+                        "status": "uploaded",
+                    }
+                ]
+                session.save()
+
+                with (
+                    patch("apps.workspace.services.upload_service.extract", return_value=""),
+                    patch("apps.workspace.services.upload_service.extract_pages", return_value=[]),
+                    patch("apps.RAG.pipeline.generate_metadata", return_value={}),
+                ):
+                    response = self.client.post(
+                        reverse("workspace_done"),
+                        {"chat_id": chat.id},
+                    )
+
+                self.assertEqual(response.status_code, 200)
+                result = response.json()["results"][0]
+                self.assertEqual(result["status"], "no_text")
+                self.assertNotIn("completed", [result["status"]])
+                self.assertIn("No extractable text", result["error"])
+
+                session = self.client.session
+                self.assertTrue(session["uploaded_files"][0]["extracted"])
+                self.assertEqual(session["uploaded_files"][0]["status"], "no_text")
+
+                second_response = self.client.post(
+                    reverse("workspace_done"),
+                    {"chat_id": chat.id},
+                )
+                self.assertTrue(second_response.json()["no_new_files"])
+
+    def test_done_keeps_successfully_indexed_document_completed(self):
+        chat = Chat.objects.create(user=self.user, title="Indexed document chat")
+        with tempfile.TemporaryDirectory() as directory:
+            media_root = Path(directory)
+            upload_path = media_root / "uploads" / str(self.user.id) / "notes.docx"
+            upload_path.parent.mkdir(parents=True)
+            upload_path.write_bytes(b"valid extraction fixture")
+
+            with override_settings(MEDIA_ROOT=media_root):
+                session = self.client.session
+                session["uploaded_files"] = [
+                    {
+                        "name": "notes.docx",
+                        "type": "docx",
+                        "path": str(upload_path.relative_to(media_root)),
+                        "stored_as": "notes.docx",
+                        "chat_id": chat.id,
+                        "status": "uploaded",
+                    }
+                ]
+                session.save()
+
+                with (
+                    patch(
+                        "apps.workspace.services.upload_service.extract",
+                        return_value="A non-empty document with extractable content.",
+                    ),
+                    patch(
+                        "apps.workspace.services.upload_service.extract_pages",
+                        return_value=None,
+                    ),
+                    patch(
+                        "apps.workspace.services.upload_service.process_document",
+                        return_value=True,
+                    ),
+                ):
+                    response = self.client.post(
+                        reverse("workspace_done"),
+                        {"chat_id": chat.id},
+                    )
+
+                self.assertEqual(response.status_code, 200)
+                result = response.json()["results"][0]
+                self.assertEqual(result["status"], "completed")
+                self.assertIn("extractable content", result["text_preview"])
+
+    def test_chat_reports_embedding_infrastructure_failure_separately(self):
+        from apps.RAG.retrieval.exceptions import EmbeddingError
+
+        chat = Chat.objects.create(user=self.user, title="Embedding failure chat")
+        with patch(
+            "apps.workspace.views.RAGService.answer",
+            side_effect=EmbeddingError("model weights unavailable"),
+        ):
+            response = self.client.post(
+                reverse("workspace_chat"),
+                {"question": "What is in my documents?", "chat_id": chat.id},
+            )
+
+        self.assertEqual(response.status_code, 503)
+        error = response.json()["error"]
+        self.assertIn("Embedding service unavailable", error)
+        self.assertNotEqual(error, "I can't find related content in the uploaded documents.")
+
+    def test_done_sanitizes_corrupt_pdf_exception_path(self):
+        chat = Chat.objects.create(user=self.user, title="Corrupt PDF chat")
+        with tempfile.TemporaryDirectory() as directory:
+            media_root = Path(directory)
+            upload_path = media_root / "uploads" / str(self.user.id) / "corrupt.pdf"
+            upload_path.parent.mkdir(parents=True)
+            upload_path.write_bytes(b"not a PDF document")
+
+            with override_settings(MEDIA_ROOT=media_root):
+                session = self.client.session
+                session["uploaded_files"] = [
+                    {
+                        "name": "corrupt.pdf",
+                        "type": "pdf",
+                        "path": str(upload_path.relative_to(media_root)),
+                        "stored_as": "corrupt.pdf",
+                        "chat_id": chat.id,
+                        "status": "uploaded",
+                    }
+                ]
+                session.save()
+
+                response = self.client.post(
+                    reverse("workspace_done"),
+                    {"chat_id": chat.id},
+                )
+
+        self.assertEqual(response.status_code, 400)
+        body = response.content.decode("utf-8")
+        result = response.json()["results"][0]
+        self.assertEqual(result["status"], "error")
+        self.assertEqual(
+            result["error"],
+            "Could not read PDF. The file may be corrupt or password-protected.",
+        )
+        self.assertNotIn(str(media_root), body)
+        self.assertNotIn("Temp", body)
+
+    def test_done_does_not_label_pdf_indexing_failure_as_corruption(self):
+        chat = Chat.objects.create(user=self.user, title="PDF indexing failure chat")
+        with tempfile.TemporaryDirectory() as directory:
+            media_root = Path(directory)
+            upload_path = media_root / "uploads" / str(self.user.id) / "valid.pdf"
+            upload_path.parent.mkdir(parents=True)
+            upload_path.write_bytes(b"valid PDF fixture")
+
+            with override_settings(MEDIA_ROOT=media_root):
+                session = self.client.session
+                session["uploaded_files"] = [
+                    {
+                        "name": "valid.pdf",
+                        "type": "pdf",
+                        "path": str(upload_path.relative_to(media_root)),
+                        "stored_as": "valid.pdf",
+                        "chat_id": chat.id,
+                        "status": "uploaded",
+                    }
+                ]
+                session.save()
+                with (
+                    patch(
+                        "apps.workspace.services.upload_service.extract",
+                        return_value="Valid PDF extracted text for indexing.",
+                    ),
+                    patch(
+                        "apps.workspace.services.upload_service.extract_pages",
+                        return_value=["Valid PDF extracted text for indexing."],
+                    ),
+                    patch(
+                        "apps.workspace.services.upload_service.process_document",
+                        side_effect=RuntimeError(f"vector write failed for {upload_path}"),
+                    ),
+                ):
+                    with self.assertLogs(
+                        "apps.workspace.services.upload_service",
+                        level="ERROR",
+                    ) as captured:
+                        response = self.client.post(
+                            reverse("workspace_done"),
+                            {"chat_id": chat.id},
+                        )
+
+        self.assertEqual(response.status_code, 400)
+        body = response.content.decode("utf-8")
+        self.assertEqual(
+            response.json()["results"][0]["error"],
+            "Document was extracted but could not be indexed. Please try again later.",
+        )
+        self.assertNotIn(str(media_root), body)
+        self.assertIn(str(upload_path), "\n".join(captured.output))
+
+    def test_done_sanitizes_non_pdf_extraction_exception_path(self):
+        chat = Chat.objects.create(user=self.user, title="DOCX extraction failure chat")
+        with tempfile.TemporaryDirectory() as directory:
+            media_root = Path(directory)
+            upload_path = media_root / "uploads" / str(self.user.id) / "broken.docx"
+            upload_path.parent.mkdir(parents=True)
+            upload_path.write_bytes(b"broken document")
+
+            with override_settings(MEDIA_ROOT=media_root):
+                session = self.client.session
+                session["uploaded_files"] = [
+                    {
+                        "name": "broken.docx",
+                        "type": "docx",
+                        "path": str(upload_path.relative_to(media_root)),
+                        "stored_as": "broken.docx",
+                        "chat_id": chat.id,
+                        "status": "uploaded",
+                    }
+                ]
+                session.save()
+                with patch(
+                    "apps.workspace.services.upload_service.extract",
+                    side_effect=ValueError(f"parser failed on {upload_path}"),
+                ):
+                    response = self.client.post(
+                        reverse("workspace_done"),
+                        {"chat_id": chat.id},
+                    )
+
+        body = response.content.decode("utf-8")
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn(str(media_root), body)
+        self.assertIn("Could not read DOCX", response.json()["results"][0]["error"])
+
+
+@skipUnless(
+    os.getenv("UNIRAG_RUN_LIVE_RAG_TESTS") == "1",
+    "Requires a running local Ollama service and installed configured model.",
+)
+class LiveRAGIntegrationTests(TestCase):
+    """Real upload-to-Ollama RAG acceptance test; no model/search mocks."""
+
+    def setUp(self):
+        self.temp_dir = Path(tempfile.mkdtemp())
+        self.media_root = self.temp_dir / "media"
+        self.vectorstore_dir = self.temp_dir / "vectorstore"
+        self.media_root.mkdir()
+        self.vectorstore_dir.mkdir()
+        self.settings_override = override_settings(
+            MEDIA_ROOT=self.media_root,
+            VECTORSTORE_DIR=self.vectorstore_dir,
+        )
+        self.settings_override.enable()
+        self.user = User.objects.create_user(
+            username="live_rag_owner",
+            email="live-rag-owner@example.com",
+            password="live-rag-test-password",
+        )
+        self.client.force_login(self.user)
+
+    def tearDown(self):
+        self.settings_override.disable()
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    @staticmethod
+    def _pdf_bytes(content: str) -> bytes:
+        document = pymupdf.open()
+        page = document.new_page()
+        page.insert_text((72, 72), content, fontsize=12)
+        payload = document.tobytes()
+        document.close()
+        return payload
+
+    def _upload_and_process(self, name: str, content: str, chat_id: int | None = None):
+        data = {
+            "type": "pdf",
+            "file": SimpleUploadedFile(
+                name,
+                self._pdf_bytes(content),
+                content_type="application/pdf",
+            ),
+        }
+        if chat_id is not None:
+            data["chat_id"] = str(chat_id)
+        upload_response = self.client.post(reverse("workspace_upload"), data)
+        self.assertEqual(upload_response.status_code, 200, upload_response.content)
+        uploaded = upload_response.json()
+        self.assertTrue(uploaded["success"])
+        completed = self.client.post(
+            reverse("workspace_done"),
+            {"chat_id": uploaded["chat_id"]},
+        )
+        self.assertEqual(completed.status_code, 200, completed.content)
+        result = completed.json()["results"][0]
+        self.assertEqual(result["status"], "completed", result)
+        return uploaded, result
+
+    def test_real_pdf_upload_same_chat_retrieval_and_ollama_grounding(self):
+        first_text = (
+            "Aurora calibration report. The unique recovery code is "
+            "ORCHID-PLUM-7319. The instrument owner is the North Observatory. "
+            "Use this code only for Aurora calibration."
+        )
+        first_upload, extraction = self._upload_and_process(
+            "aurora-report.pdf",
+            first_text,
+        )
+        chat_id = first_upload["chat_id"]
+        self.assertIn("Aurora calibration", extraction["text_preview"])
+
+        index_path = self.vectorstore_dir / "index.faiss"
+        metadata_path = self.vectorstore_dir / "metadata.json"
+        index = faiss.read_index(str(index_path))
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        manifest = json.loads(
+            (self.vectorstore_dir / "index_manifest.json").read_text(encoding="utf-8")
+        )
+        self.assertGreater(index.ntotal, 0)
+        self.assertEqual(index.d, EMBEDDING_DIMENSION)
+        self.assertEqual(manifest["embedding_model"], "BAAI/bge-m3")
+        self.assertEqual(manifest["dimension"], EMBEDDING_DIMENSION)
+        self.assertEqual(set(metadata), {str(i) for i in range(index.ntotal)})
+        first_records = [
+            record
+            for record in metadata.values()
+            if record.get("chat_id") == chat_id
+            and record.get("user_id") == self.user.id
+        ]
+        self.assertTrue(first_records)
+        self.assertTrue(
+            any("ORCHID-PLUM-7319" in record.get("chunk_text", "") for record in first_records)
+        )
+
+        second_text = (
+            "Cedar greenhouse note. The restricted specimen tag is "
+            "CEDAR-GLASS-2846. The plant is stored in greenhouse seven."
+        )
+        second_upload, _ = self._upload_and_process(
+            "cedar-note.pdf",
+            second_text,
+            chat_id=chat_id,
+        )
+        self.assertEqual(second_upload["chat_id"], chat_id)
+        index = faiss.read_index(str(index_path))
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        self.assertEqual(index.ntotal, len(metadata))
+        self.assertTrue(
+            any("CEDAR-GLASS-2846" in record.get("chunk_text", "") for record in metadata.values())
+        )
+
+        first_answer = self.client.post(
+            reverse("workspace_chat"),
+            {
+                "question": "What is the exact recovery code in the Aurora calibration report?",
+                "chat_id": chat_id,
+            },
+        )
+        self.assertEqual(first_answer.status_code, 200, first_answer.content)
+        first_payload = first_answer.json()
+        self.assertIn("ORCHID-PLUM-7319", first_payload["answer"])
+        self.assertTrue(first_payload["retrieved_chunks"])
+        self.assertTrue(
+            all(chunk.get("chat_id") == chat_id for chunk in first_payload["retrieved_chunks"])
+        )
+        self.assertTrue(
+            any(
+                source.get("file_name") == first_upload["stored_as"]
+                for source in first_payload["sources"]
+            )
+        )
+
+        repeated = self.client.post(
+            reverse("workspace_chat"),
+            {
+                "question": "What is the exact recovery code in the Aurora calibration report?",
+                "chat_id": chat_id,
+            },
+        )
+        self.assertEqual(repeated.status_code, 200, repeated.content)
+        self.assertIn("ORCHID-PLUM-7319", repeated.json()["answer"])
+
+        unrelated = self.client.post(
+            reverse("workspace_chat"),
+            {
+                "question": "What is the launch window for the Europa mission?",
+                "chat_id": chat_id,
+            },
+        )
+        self.assertEqual(unrelated.status_code, 200, unrelated.content)
+        unrelated_payload = unrelated.json()
+        self.assertEqual(
+            unrelated_payload["answer"],
+            "I can't find related content in the uploaded documents.",
+        )
+        self.assertEqual(unrelated_payload["sources"], [])
+
+        other_chat_upload, _ = self._upload_and_process(
+            "isolated-chat.pdf",
+            "Isolated record token MAPLE-EMBER-9062 belongs only to a separate chat.",
+        )
+        self.assertNotEqual(other_chat_upload["chat_id"], chat_id)
+        cross_chat = self.client.post(
+            reverse("workspace_chat"),
+            {
+                "question": "What is the isolated record token MAPLE-EMBER-9062?",
+                "chat_id": chat_id,
+            },
+        )
+        self.assertEqual(cross_chat.status_code, 200, cross_chat.content)
+        self.assertEqual(
+            cross_chat.json()["answer"],
+            "I can't find related content in the uploaded documents.",
+        )
+        self.assertEqual(cross_chat.json()["sources"], [])
+
+        other_user = User.objects.create_user(
+            username="live_rag_other",
+            email="live-rag-other@example.com",
+            password="another-live-rag-password",
+        )
+        self.client.force_login(other_user)
+        other_user_response = self.client.post(
+            reverse("workspace_chat"),
+            {
+                "question": "What is the Aurora recovery code?",
+                "chat_id": chat_id,
+            },
+        )
+        self.assertEqual(other_user_response.status_code, 404)
 
 
 class UploadValidationUnitTests(TestCase):
