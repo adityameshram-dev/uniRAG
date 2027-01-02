@@ -26,6 +26,7 @@ def process_document(text, file_path, file_type, user_id=None, chat_id=None, pag
         logger.warning("Skipping document with unsupported extension: %s", extension)
         return False
 
+    page_count = len(pages) if extension == ".pdf" and pages is not None else None
     metadata = generate_metadata(
         text,
         file_path,
@@ -34,6 +35,7 @@ def process_document(text, file_path, file_type, user_id=None, chat_id=None, pag
         chat_id=chat_id,
         image_data=image_data,
         original_name=original_name,
+        page_count=page_count,
     )
 
     # Build the per-chunk payloads. For PDFs, when page text is available, we

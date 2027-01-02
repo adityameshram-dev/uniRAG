@@ -141,13 +141,21 @@ def home(request):
 @login_required
 @require_POST
 def upload(request):
+    uploaded_file = request.FILES.get("file")
+    file_type = request.POST.get("type")
     chat_id = request.POST.get("chat_id")
+
     if chat_id:
         try:
             current_chat = Chat.objects.get(id=chat_id, user=request.user)
         except Chat.DoesNotExist:
             return JsonResponse({"success": False, "error": "Chat not found."}, status=404)
     else:
+        # Validate before creating a new Chat row so invalid uploads leave no orphan chats.
+        try:
+            UploadService.validate_upload(uploaded_file, file_type)
+        except UploadValidationError as exc:
+            return JsonResponse({"success": False, "error": exc.message}, status=exc.status)
         current_chat = Chat.objects.create(
             user=request.user,
             title="New Chat",
@@ -156,8 +164,8 @@ def upload(request):
     try:
         payload = UploadService.process_upload(
             request,
-            request.FILES.get("file"),
-            request.POST.get("type"),
+            uploaded_file,
+            file_type,
             chat_id=current_chat.id,
         )
         payload["chat_id"] = current_chat.id
@@ -305,6 +313,16 @@ def chat(request):
             status=400,
         )
 
+    max_question_length = getattr(django_settings, "MAX_CHAT_QUESTION_LENGTH", 4000)
+    if len(question) > max_question_length:
+        return JsonResponse(
+            {
+                "success": False,
+                "error": f"Question exceeds maximum length of {max_question_length} characters.",
+            },
+            status=400,
+        )
+
     analysis_mode_raw = (request.POST.get("analysis_mode") or "off").strip().casefold()
     if analysis_mode_raw not in {"on", "off", "true", "false", "1", "0", "yes", "no"}:
         return JsonResponse(
@@ -312,6 +330,28 @@ def chat(request):
             status=400,
         )
     analysis_mode = analysis_mode_raw in {"on", "true", "1", "yes"}
+
+    top_k_min = getattr(django_settings, "CHAT_TOP_K_MIN", 1)
+    top_k_max = getattr(django_settings, "CHAT_TOP_K_MAX", 20)
+    top_k_raw = (request.POST.get("top_k") or "").strip()
+    if not top_k_raw:
+        top_k = 5
+    else:
+        try:
+            top_k = int(top_k_raw)
+        except (TypeError, ValueError):
+            return JsonResponse(
+                {"success": False, "error": "top_k must be an integer."},
+                status=400,
+            )
+        if top_k < top_k_min or top_k > top_k_max:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": f"top_k must be between {top_k_min} and {top_k_max}.",
+                },
+                status=400,
+            )
 
     chat_id = request.POST.get("chat_id")
 
@@ -333,18 +373,9 @@ def chat(request):
             user=request.user,
             title=Chat.generate_title_from_message(question),
         )
-        
-    try:
-        top_k_raw = request.POST.get("top_k", "").strip()
-        top_k = int(top_k_raw) if top_k_raw else 5
-    except ValueError:
-        return JsonResponse(
-            {"success": False, "error": "top_k must be an integer."},
-            status=400,
-        )
 
     config = RAGConfig(
-        top_k=max(1, min(top_k, 20)),
+        top_k=top_k,
         user_id=request.user.id if request.user.is_authenticated else None,
         chat_id=current_chat.id if current_chat is not None else None,
         analysis_mode=analysis_mode,
@@ -564,6 +595,15 @@ def update_profile(request):
     if User.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
         errors.append("An account with this email already exists.")
 
+    if profile_image:
+        try:
+            UploadService.validate_profile_image(profile_image)
+        except UploadValidationError as exc:
+            return JsonResponse(
+                {"success": False, "error": exc.message, "errors": [exc.message]},
+                status=exc.status,
+            )
+
     if errors:
         return JsonResponse({"success": False, "errors": errors}, status=400)
 
@@ -587,11 +627,19 @@ def update_profile(request):
         profile.save(update_fields=["profile_image"])
         photo_removed = True
 
-    # Save a newly uploaded photo
+    # Save a newly uploaded photo and remove the superseded file from disk.
     if profile_image:
+        old_image = profile.profile_image if profile.profile_image and profile.profile_image.name else None
+        old_name = old_image.name if old_image else None
+        storage = old_image.storage if old_image else None
         profile.profile_image = profile_image
         profile.save(update_fields=["profile_image"])
         profile.refresh_from_db()
+        if old_name and storage and old_name != profile.profile_image.name:
+            try:
+                storage.delete(old_name)
+            except Exception:
+                logger.warning("Could not delete superseded profile image %s", old_name)
 
     _log_activity(request, "search", "Profile", "Updated profile")
 
@@ -910,6 +958,16 @@ def edit_chat_message(request, chat_id, message_id):
     content = (request.POST.get("content") or "").strip()
     if not content:
         return JsonResponse({"success": False, "error": "Message cannot be empty."}, status=400)
+
+    max_question_length = getattr(django_settings, "MAX_CHAT_QUESTION_LENGTH", 4000)
+    if len(content) > max_question_length:
+        return JsonResponse(
+            {
+                "success": False,
+                "error": f"Message exceeds maximum length of {max_question_length} characters.",
+            },
+            status=400,
+        )
 
     message.content = content
     message.save(update_fields=["content"])

@@ -42,6 +42,19 @@ def _env_list(name: str, default: list[str]) -> list[str]:
     return [item.strip() for item in raw.split(",") if item.strip()]
 
 
+def _env_int(name: str, default: int, min_value: int = 1) -> int:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = int(raw.strip())
+    except ValueError as exc:
+        raise ImproperlyConfigured(f"{name} must be an integer.") from exc
+    if value < min_value:
+        raise ImproperlyConfigured(f"{name} must be >= {min_value}.")
+    return value
+
+
 def _load_or_create_desktop_secret_key(data_dir: Path) -> str:
     key_path = data_dir / "secret_key"
     try:
@@ -255,6 +268,65 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 30
 SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 
+
+# --------------------------------------------------
+# Input Validation Limits
+# --------------------------------------------------
+
+MAX_CHAT_QUESTION_LENGTH = _env_int(
+    "UNIRAG_MAX_CHAT_QUESTION_LENGTH",
+    default=4000,
+    min_value=1,
+)
+CHAT_TOP_K_MIN = 1
+CHAT_TOP_K_MAX = 20
+
+MAX_UPLOAD_SIZE_MB = _env_int(
+    "UNIRAG_MAX_UPLOAD_SIZE_MB",
+    default=25,
+    min_value=1,
+)
+MAX_UPLOAD_SIZE_BYTES = MAX_UPLOAD_SIZE_MB * 1024 * 1024
+
+MAX_PROFILE_IMAGE_SIZE_MB = _env_int(
+    "UNIRAG_MAX_PROFILE_IMAGE_SIZE_MB",
+    default=5,
+    min_value=1,
+)
+MAX_PROFILE_IMAGE_SIZE_BYTES = MAX_PROFILE_IMAGE_SIZE_MB * 1024 * 1024
+
+# --------------------------------------------------
+# Authentication Rate Limiting & Local Cache
+# --------------------------------------------------
+
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "unirag-default-cache",
+    }
+}
+
+AUTH_RATE_LIMIT_ENABLED = _env_bool("UNIRAG_AUTH_RATE_LIMIT_ENABLED", default=True)
+LOGIN_RATE_LIMIT_MAX_ATTEMPTS = _env_int(
+    "UNIRAG_LOGIN_RATE_LIMIT_MAX_ATTEMPTS",
+    default=5,
+    min_value=1,
+)
+LOGIN_RATE_LIMIT_WINDOW_SECONDS = _env_int(
+    "UNIRAG_LOGIN_RATE_LIMIT_WINDOW_SECONDS",
+    default=300,
+    min_value=1,
+)
+PASSWORD_RESET_RATE_LIMIT_MAX_ATTEMPTS = _env_int(
+    "UNIRAG_PASSWORD_RESET_RATE_LIMIT_MAX_ATTEMPTS",
+    default=5,
+    min_value=1,
+)
+PASSWORD_RESET_RATE_LIMIT_WINDOW_SECONDS = _env_int(
+    "UNIRAG_PASSWORD_RESET_RATE_LIMIT_WINDOW_SECONDS",
+    default=300,
+    min_value=1,
+)
 
 # --------------------------------------------------
 # Email Configuration
