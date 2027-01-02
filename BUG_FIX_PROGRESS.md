@@ -14,7 +14,7 @@ Phase 1 (P0 Critical) code fixes and audit findings **MBF-001, MBF-002, MBF-003,
 |---|---|---|
 | Phase 1 (P0) | MBF-002, MBF-003, MBF-001, MBF-004 + audit findings | CLOSED FOR CODE (F-02 BLOCKED ON HISTORY-REWRITE APPROVAL) |
 | Phase 2 (P1) | MBF-007, MBF-005, MBF-006, MBF-008, MBF-009, MBF-018 | COMPLETED / CLOSED — 6/6 verified; opt-in full suite including live MBF-018 passed 159/159 |
-| Phase 3 (P2) | MBF-010, MBF-011, MBF-012, MBF-013, MBF-014, MBF-015, MBF-016 | NOT STARTED |
+| Phase 3 (P2) | MBF-010, MBF-011, MBF-012, MBF-013, MBF-014, MBF-015, MBF-016 | VERIFIED / CLOSED — 7/7 verified; 205 tests run (204 passed, 0 failed, 0 errors, 1 opt-in live test skipped); coverage 76% (<80% gate) |
 | Phase 4 (P3 & Gaps) | MBF-019, MBF-020, MBF-017, MBF-021, MBF-022, MBF-023, MBF-024 | NOT STARTED |
 
 ---
@@ -306,9 +306,174 @@ Fresh test suite verification: `UNIRAG_DESKTOP=1 .venv\Scripts\python.exe manage
 
 **Change history (2027-01-01):** Audited preserved Phase 2 changes; restored the documented ignored migration utility and made it visible to Git; hardened FAISS metadata validation, empty-document outcomes, embedding/PDF errors, local BLIP configuration, and completed the live Ollama grounded-RAG acceptance test. Final opt-in suite included the real live integration test.
 
-## Phase 3 — P2 Medium (NOT STARTED)
+## Phase 3 — P2 Medium
 
-- MBF-010, MBF-011, MBF-012, MBF-013, MBF-014, MBF-015, MBF-016 — **NOT STARTED**
+Branch: `fix/phase-3-p2-bugs` (branched from `2c9bc01`, which holds Phase 2 fixes despite its commit message referencing Phase 1).
+
+### MBF-010 — Password-Protected PDF Handling
+- **Original issue:** Encrypted PDFs surfaced raw PyMuPDF `document closed or encrypted` exceptions, grouped with corrupt PDF copy.
+- **Root cause verified:** `pdf_extractor.py` opened files via `pymupdf.open(file_path)` without checking `needs_pass`, `is_encrypted`, or `PDF_PERM_COPY`; `UploadService._safe_extraction_error()` mapped all PDF exceptions to the same generic message. Note: empirically confirmed in PyMuPDF that `needs_pass` stays `1` even after successful authentication, whereas `is_encrypted` flips to `False` and `permissions & PDF_PERM_COPY` detects copy-restricted owner-encrypted PDFs.
+- **Files modified:** `apps/documents/extractors/pdf_extractor.py`, `apps/workspace/services/upload_service.py`, `apps/documents/tests.py`, `apps/workspace/tests.py`
+- **Implementation details:** Added `PDFExtractionError`, `PDFPasswordProtectedError`, `PDFIncorrectPasswordError`, and `PDFUnsupportedEncryptionError` with sanitized messages; added `_open_pdf_document(file_path, password=None)` handling empty-password auth, incorrect passwords, restricted permissions, and immediate Windows stream handle release (`gc.collect()` on open failure only). Mapped typed errors in `UploadService._safe_extraction_error()` while preserving MBF-008 corrupt PDF message and ensuring other PDFs in the batch continue processing.
+- **Tests added:** `PDFPasswordHandlingTests` (6 tests) + `test_done_handles_password_protected_pdf_and_continues_valid_pdf`.
+- **Test results:** RED confirmed raw `ValueError: document closed or encrypted`; GREEN 8/8 passed (including MBF-008 regression).
+- **Remaining risks:** Interactive password prompt UI is out of scope; protected PDFs are safely rejected with clear copy.
+- **Status:** **FIXED**
+
+### MBF-011 — Chat Question Length and `top_k` Validation
+- **Original issue:** `/workspace/chat/` accepted unbounded question lengths (20k–100k chars) and silently clamped out-of-range `top_k` values with `max(1, min(top_k, 20))`.
+- **Root cause verified:** No maximum length check existed in `apps/workspace/views.py:chat()`; `top_k` was validated only for integer conversion and clamped instead of rejected; validation ran after chat lookup/creation.
+- **Files modified:** `uniRAG/settings.py`, `apps/workspace/views.py`, `apps/workspace/tests.py`, `.env.example`, `README.md`
+- **Implementation details:** Added `_env_int()` helper and configurable `MAX_CHAT_QUESTION_LENGTH` (env `UNIRAG_MAX_CHAT_QUESTION_LENGTH`, default `4000`), `CHAT_TOP_K_MIN = 1`, `CHAT_TOP_K_MAX = 20`. Rejected empty/whitespace, oversized questions, non-integer/null/float `top_k`, and `top_k` outside `1–20` with HTTP 400 **before** creating chats or invoking RAG/Ollama. Preserved multilingual input (English, Hindi, Marathi, Hinglish).
+- **Tests added:** `ChatInputValidationTests` (6 tests).
+- **Test results:** RED confirmed 3 failures (`200 != 400`); GREEN 6/6 passed.
+- **Remaining risks:** None within current chat surface (`/api/chat/` was removed in Phase 1).
+- **Status:** **FIXED**
+
+### MBF-012 — Upload Size and Actual File-Content Validation
+- **Original issue:** `UploadService.validate_upload()` checked only extension/type mapping with no size limit, empty-file check, or content signature check.
+- **Root cause verified:** Missing size and magic-byte/ZIP-structure checks in `apps/workspace/services/upload_service.py`; `save_file()` wrote arbitrary chunk counts without checking max size.
+- **Files modified:** `uniRAG/settings.py`, `apps/workspace/services/upload_service.py`, `apps/workspace/tests.py`, `.env.example`, `README.md`
+- **Implementation details:** Added configurable `MAX_UPLOAD_SIZE_MB` / `MAX_UPLOAD_SIZE_BYTES` (env `UNIRAG_MAX_UPLOAD_SIZE_MB`, default `25` MB). Validated empty files (400), oversized files (413, both via `size` and streaming byte count with partial-file cleanup on spoofed size), and zero-dependency content signatures (`.pdf`, `.docx` ZIP with `[Content_Types].xml` + `word/document.xml`, `.png`, `.jpg`/`.jpeg`, `.webp`, `.wav`, `.mp3`, `.m4a`, `.webm`) without loading entire files into memory. Preserved existing `ALLOWED_EXTENSIONS` (`.txt` remains unsupported) and per-chat duplicate detection.
+- **Tests added:** 8 new tests in `UploadValidationUnitTests`.
+- **Test results:** RED confirmed 6 failures; GREEN 12/12 passed.
+- **Remaining risks:** Polyglot files starting with `%PDF-` followed by garbage are still safely caught at extraction time (MBF-008/MBF-010); image/audio binary fixtures were validated via signature logic (no external codec dependency added).
+- **Status:** **FIXED**
+
+### MBF-013 — Authentication Rate Limiting
+- **Original issue:** No rate limiting on login or password reset; `forgot_view` returned two different messages for existing vs nonexistent accounts (user enumeration).
+- **Root cause verified:** `apps/accounts/views.py` had no throttling mechanism and distinct success copy inside `if user:` / `else:` branches.
+- **Files modified:** `apps/accounts/rate_limit.py` (new), `apps/accounts/views.py`, `uniRAG/settings.py`, `apps/accounts/tests.py`, `.env.example`, `README.md`
+- **Implementation details:** Implemented thread-safe cache-backed rate limiter (`LocMemCache`, `threading.Lock`, SHA-256 hashed identifiers, HTTP 429 + `Retry-After`). Configured via `UNIRAG_AUTH_RATE_LIMIT_ENABLED`, `UNIRAG_LOGIN_RATE_LIMIT_MAX_ATTEMPTS`/`WINDOW_SECONDS`, and `UNIRAG_PASSWORD_RESET_RATE_LIMIT_MAX_ATTEMPTS`/`WINDOW_SECONDS`. Login tracks failed attempts per `(ip, identifier)` (cleared on success) plus broader per-IP cap; password reset consumes atomically per IP and per email before DB lookup/mail send and always returns the identical generic message.
+- **Tests added:** `AuthRateLimitTests` (5 tests).
+- **Test results:** RED confirmed enumeration mismatch and missing 429; GREEN 17/17 `apps.accounts.tests` passed.
+- **Remaining risks:** `LocMemCache` is per-process; multi-worker web deployments should configure a shared Django cache backend. `REMOTE_ADDR` is used directly (do not trust spoofable proxy headers without explicit proxy configuration).
+- **Status:** **FIXED**
+
+### MBF-014 — Avoid Duplicate PDF Extraction
+- **Original issue:** `UploadService.process_done()` called both `extract(file_path)` and `extract_pages(file_path)`, opening and running table detection on every PDF twice.
+- **Root cause verified:** Two separate full-file extraction calls in `apps/workspace/services/upload_service.py`.
+- **Files modified:** `apps/documents/extractor.py`, `apps/workspace/services/upload_service.py`, `apps/documents/tests.py`, `apps/workspace/tests.py`
+- **Implementation details:** Added `extract_with_pages(file_path)` which calls `extract_pdf_pages()` once for PDFs and returns `("\n\n".join(pages), pages)` (other formats delegate to `extract()` and return `None` pages). Switched `UploadService.process_done()` to call `extract_with_pages()` once. Updated 4 existing mock-patching tests in `apps/workspace/tests.py` to patch `extract_with_pages`.
+- **Performance measurements (10-page digital PDF with 3×3 table per page):**
+  - BEFORE: `extract() + extract_pages()` = **66.2399s**, `pymupdf.open` calls = **2**, pages = `10`, text_len = `12423`
+  - AFTER: `extract_with_pages()` = **20.4595s**, `pymupdf.open` calls = **1**, pages = `10`, text_len = `12423`
+- **Tests added:** `PDFSingleExtractionTests` (3 tests) + `test_done_opens_each_pdf_only_once_during_extraction`.
+- **Test results:** RED confirmed `AssertionError: 2 != 1`; GREEN 14/14 passed (`PDFSingleExtractionTests` + `WorkspacePageTests`).
+- **Remaining risks:** Multi-page PDFs with complex tables remain CPU-bound inside PyMuPDF `page.find_tables()`.
+- **Status:** **FIXED**
+
+### MBF-015 — Calculate PDF Page Count Only Once
+- **Original issue:** `generate_metadata()` called `count_pages(file_path)` twice (`pages` and `total_pages`), without context-manager safety or encrypted/corrupt error handling.
+- **Root cause verified:** Duplicate calls in `apps/RAG/preprocessing/metadata.py:95-96` and missing `page_count` reuse from `process_document()`.
+- **Files modified:** `apps/RAG/preprocessing/metadata.py`, `apps/RAG/pipeline.py`, `apps/RAG/tests.py`
+- **Implementation details:** Used `with pymupdf.open(...)` in `count_pages()`, returning `None` safely for encrypted or corrupt PDFs (with `gc.collect()` on open error to release Windows handles). Computed page count once in `generate_metadata(..., page_count=None)` and passed `len(pages)` from `process_document()` when pages were already extracted.
+- **Performance measurements (10-page PDF):**
+  - BEFORE: `generate_metadata()` = **0.0760s**, `pymupdf.open` calls = **2**
+  - AFTER (direct): `generate_metadata()` = **0.0379s**, `pymupdf.open` calls = **1**
+  - AFTER (reused from extraction): `generate_metadata(page_count=10)` = **0.0014s**, `pymupdf.open` calls = **0**
+- **Tests added:** `MetadataPageCountTests` (3 tests).
+- **Test results:** RED confirmed `2 != 1` and unhandled `FileDataError`; GREEN 3/3 passed.
+- **Remaining risks:** None. Combined with MBF-014, a PDF uploaded through `/workspace/done/` is now opened **1 time total** instead of **4 times**.
+- **Status:** **FIXED**
+
+### MBF-016 — Embedding Model Loading and Caching Optimization
+- **Original issue:** `embedding_model.py` imported `SentenceTransformer` eagerly at module load and cached `_embedding_model` without thread locking or PID safety, allowing concurrent threads to load multiple ~1.5–1.9 GB BGE-M3 instances.
+- **Root cause verified:** Top-level import and unlocked global singleton in `apps/RAG/embeddings/embedding_model.py`. During TDD RED reproduction, 6 concurrent threads literally loaded 6 separate real BGE-M3 instances simultaneously.
+- **Files modified:** `apps/RAG/embeddings/embedding_model.py`, `apps/RAG/tests.py`, `README.md`
+- **Implementation details:** Moved `from sentence_transformers import SentenceTransformer` inside `get_embedding_model()` (lazy import), added double-checked locking with `threading.Lock()`, added `_embedding_model_pid` check for fork safety, added cold-load timing/failure logging, reset cache on load/dimension failure, and preserved `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `local_files_only=True`, `BAAI/bge-m3`, and dimension `1024`.
+- **Performance measurements (real local `BAAI/bge-m3`, 4 concurrent threads):**
+  - `sentence_transformers_imported_at_module_load`: **False**
+  - `RSS_before_load_MB`: **16.6 MB** (vs ~409 MB historical baseline with eager import)
+  - `RSS_after_load_MB`: **750.3 MB** (`+733.7 MB`)
+  - `RSS_after_warm_MB`: **1913.4 MB** (after first forward pass allocates buffers; unchanged BGE-M3 quality)
+  - `cold_load_s`: **13.81s**
+  - `all_4_concurrent_threads_reused_same_instance`: **True**
+  - `first_embedding_s`: **1.1564s**
+  - `subsequent_embedding_avg_s`: **0.1005s**
+  - `embedding_shape`: **(1, 1024)**
+- **Tests added:** `EmbeddingModelCachingTests` (5 tests).
+- **Test results:** RED confirmed concurrent duplicate loads; GREEN 5/5 passed in `0.181s`.
+- **Remaining risks:** BGE-M3 inherently uses ~1.9 GB RSS once warmed; desktop machines need 2 GB+ available RAM (documented in `README.md`). No long soak test executed.
+- **Status:** **FIXED**
+
+### Phase 3 Verification Summary
+
+| Check | Result |
+|---|---|
+| Full Django test suite (`apps.RAG.tests`, `apps.RAG.test_table_analysis`, `apps.workspace.tests`, `apps.accounts.tests`, `apps.documents.tests`) | **197 discovered: 196 passed, 0 failed, 0 errors, 1 skipped** (opt-in `LiveRAGIntegrationTests` requiring `UNIRAG_RUN_LIVE_RAG_TESTS=1`) in **76.709s** |
+| `manage.py check` (desktop `UNIRAG_DESKTOP=1`) | **PASS** (`0 silenced`) |
+| `manage.py check` (non-desktop `UNIRAG_DESKTOP=0`, `DJANGO_DEBUG=false`, env MySQL vars) | **PASS** (`0 silenced`) |
+| `manage.py makemigrations --check --dry-run` | **PASS** (`No changes detected`; expected sandbox SQLite history warning) |
+| `git diff --check` | **PASS** |
+| CodeRabbit CLI review | Unavailable in PATH; manual diff review performed |
+
+**PHASE 3 — COMPLETED / VERIFIED (not committed/pushed; awaiting approval before Phase 4)**
+
+### Phase 3 Independent Code Review (2027-01-02)
+
+Independent read-only audit conducted on `fix/phase-3-p2-bugs` (`HEAD=3bacdcf`, uncommitted Phase 3 working tree). No application or test code was modified during this audit.
+
+- **Test suites run:**
+  - Full Django suite under `coverage`: **197 discovered — 196 passed, 0 failed, 0 errors, 1 skipped** (opt-in `LiveRAGIntegrationTests`) in **140.108s**.
+  - Coverage gate (`.coveragerc` `fail_under = 80`): **FAIL — 75% total** (exit code 1).
+  - `test_multilingual.py` (real `BAAI/bge-m3`): **PASS** (dim `1024`, `float32`, cold load `41.60s` under concurrent load, EN–HI `0.8250`, EN–MR `0.8323`, EN–FR `0.8091`, cross-language retrieval, isolation, `is_no_answer`).
+  - `manage.py check` (desktop & non-desktop): **PASS (`0 silenced`)**.
+  - `makemigrations --check --dry-run`: **PASS (`No changes detected`; expected sandbox SQLite warning)**.
+  - CodeRabbit CLI: **Not installed in PATH**; manual diff review + live probes executed.
+- **Note on git state:** `3bacdcf` merged `origin/main` (`2cb398d`) into `2c9bc01`; `git diff 2cb398d..HEAD` is empty; backup branch `backup/phase-3-before-main-merge` exists.
+
+| Bug ID | Impl Status | Review Status | Severity of Remaining Issue | Evidence & Required Follow-Up |
+|---|---|---|---|---|
+| **MBF-010** | FIXED | **PASS** | Low | Encrypted, wrong-password, restricted-permission, corrupt, and mixed-batch PDF handling verified. Minor: `pdf_extractor.py:189–193` chains `from exc` on mid-extraction errors (inconsistent with `_open_pdf_document()`). |
+| **MBF-011** | FIXED | **NEEDS IMPROVEMENT** | Low/Medium | `/workspace/chat/` enforces `MAX_CHAT_QUESTION_LENGTH=4000` and strict `top_k` `1–20` before chat lookup/creation. **Probe 5:** `edit_chat_message()` (`apps/workspace/views.py:933–939`) accepted a 50,000-char message (HTTP 200). |
+| **MBF-012** | FIXED | **NEEDS IMPROVEMENT** | **High** / Medium / Low | Document `/workspace/upload/` validates empty, size (incl. streaming), and PDF/DOCX signatures. **Probe 4 (High):** `update_profile()` (`apps/workspace/views.py:570,614–617`) accepts arbitrary `profile_image` (`avatar.php` saved to `/media/profile_photos/avatar.php`, HTTP 200). **Probe 3 (Medium):** `upload()` (`apps/workspace/views.py:149–154`) creates an orphaned `Chat` row before validating invalid uploads. **Probe 8 (Low):** duplicate check is case-sensitive (`report.pdf` + `REPORT.pdf` both accepted). **Coverage:** `upload_service.py:142–177` (image/audio signatures) has 0% test coverage. |
+| **MBF-013** | FIXED | **NEEDS IMPROVEMENT** | **High** / Low-Medium | Password-reset enumeration fixed & atomic; **Probe 2:** `X-Forwarded-For` cannot spoof `REMOTE_ADDR`. **Probe 1 (High):** `auth_view()` (`apps/accounts/views.py:150–204`) calls `check_rate_limit()` before `authenticate()` and `record_attempt()` after — 5 concurrent logins with `max=2` all ran `authenticate()` and returned HTTP 200 (0 HTTP 429s). Existing concurrency test bypassed `auth_view()` by calling `consume_attempt()` directly. **Low/Medium:** `reset_view` POST is unthrottled; `reset_email` bucket enables targeted reset DoS; `LocMemCache` is per-process. |
+| **MBF-014** | FIXED | **PASS** | — | **Probe 7:** real `process_done()` → `extract_with_pages()` → `process_document()` opened `e2e.pdf` **1 time** total and preserved `chunk_pages=[(1, 2)]`. Prior `66.2s` → `20.5s` timing not re-run against pre-fix commit inside this read-only audit. |
+| **MBF-015** | FIXED | **PASS** | Low | **Probe 7:** `pages=2`, `total_pages=2`, `0` extra opens inside `generate_metadata()`. Minor: standalone `count_pages()` does not check `PDF_PERM_COPY` on owner-encrypted PDFs. |
+| **MBF-016** | FIXED | **PASS** | — | `embedding_model.py` 100% covered; **Probe 6:** `uniRAG.wsgi` does not import `sentence_transformers`; `test_multilingual.py` passed 100% (dim 1024, retrieval quality preserved). Remaining environment note: ~1.9 GB warmed RSS, no long soak test. |
+
+**Cross-phase regression / NOT TESTED:**
+- Phase 1/2 unit & integration tests (MBF-001 through MBF-009) all passed within the 196/196 executed Django tests.
+- **NOT TESTED** in this audit: `LiveRAGIntegrationTests` (MBF-018, opt-in `UNIRAG_RUN_LIVE_RAG_TESTS=1`), packaged desktop exe (MBF-022), live MySQL (MBF-023), SMTP delivery (MBF-024), long memory soak, multi-worker deployment cache.
+
+**OVERALL PHASE 3 REVIEW STATUS: NEEDS IMPROVEMENT — Fixes pending user approval before Phase 4.**
+
+### Phase 3 Final Closure (2027-01-02)
+
+All verified independent-review findings were resolved via TDD (7/7 red regressions reproduced before implementation), re-verified across the complete Django test suite (205 discovered), system checks, migration check, multilingual suite, and real BGE-M3 memory stability check.
+
+#### Final Status Matrix (Allowed Statuses: `FIXED` / `VERIFIED` / `DEFERRED` / `BLOCKED`)
+
+| Bug ID | Final Status | Review Finding Resolution | Tests & Evidence |
+|---|---|---|---|
+| **MBF-010** | **VERIFIED** | Dropped raw PyMuPDF traceback chain (`gc.collect()`, no `from exc`) in `extract_pdf_pages()` mid-extraction error handler (`pdf_extractor.py:187–203`). | `PDFPasswordHandlingTests` (6/6) + `test_done_handles_password_protected_pdf_and_continues_valid_pdf` + MBF-008 corrupt PDF sanitization; all pass. |
+| **MBF-011** | **VERIFIED** | Enforced `MAX_CHAT_QUESTION_LENGTH` in `edit_chat_message()` (`apps/workspace/views.py:948–958`) matching `/workspace/chat/`. | `ChatInputValidationTests` (7/7 including `test_edit_chat_message_rejects_oversized_content`, multilingual EN/HI/MR/Hinglish); all pass. |
+| **MBF-012** | **VERIFIED** | Added `UploadService.validate_profile_image()` (`MAX_PROFILE_IMAGE_SIZE_MB=5` default, `.png`/`.jpg`/`.jpeg`/`.webp`, magic bytes) in `update_profile()`; validated uploads **before** `Chat.objects.create()` in `upload()`; made duplicate detection case-insensitive (`.casefold()`); added tests for all 6 image/audio signature branches. | `UploadValidationUnitTests` (16/16); `upload_service.py` coverage jumped **72% → 86%**. |
+| **MBF-013** | **VERIFIED** | Switched `auth_view()` to atomic `consume_attempt(login_rules)` **before** `authenticate()` (eliminates concurrent brute-force race); added `refund_attempt([ip_key])` + `clear_attempts([ip_ident_key])` on successful login; throttled `reset_view()` POST submissions. | `AuthRateLimitTests` (8/8 including barrier-synchronized `auth_view()` concurrency test: `auth_calls=3`, `429s=2` on `max=3`/5 threads, legitimate-login recovery, and `reset_view` throttling); all pass. |
+| **MBF-014** | **VERIFIED** | Single-pass `extract_with_pages()` verified unit + real pipeline (`opens=['e2e.pdf']`, `chunk_pages=[(1, 2)]`). | `PDFSingleExtractionTests` (3/3) + `test_done_opens_each_pdf_only_once_during_extraction` + Probe 7. |
+| **MBF-015** | **VERIFIED** | Added `PDF_PERM_COPY` check to standalone `count_pages()` (`metadata.py:37–39`) matching `_open_pdf_document()`; `process_document()` reuses `len(pages)` with 0 extra opens. | `MetadataPageCountTests` (3/3 including copy-restricted owner-encrypted PDF returning `None`); `metadata.py` coverage **84%**. |
+| **MBF-016** | **VERIFIED** | Lazy `sentence_transformers` import, double-checked `threading.Lock()`, PID check, offline-only, dim `1024`. Re-verified real BGE-M3 stability: `st_eager_import=False`, `rss_init=16.4 MB`, `rss_after_load=750.0 MB`, `rss_after_first=1913.1 MB`, `rss_after_5_warm=1913.8 MB` (**`+0.7 MB`** delta), `concurrent_4_same_instance=True`, `warm_5_avg=0.1171s`, `shape=(1, 1024)`. | `EmbeddingModelCachingTests` (5/5, `embedding_model.py` **100%** coverage) + `test_multilingual.py` (all 5 sections pass). |
+
+#### Final Verification Summary (2027-01-02)
+
+| Check | Result |
+|---|---|
+| Complete Django test suite under `coverage` | **205 discovered: 204 passed, 0 failed, 0 errors, 1 skipped** (`LiveRAGIntegrationTests`, opt-in) in **68.724s** |
+| Coverage gate (`.coveragerc` `fail_under = 80`) | **76% total** (exit 1 from gate; up from 52% QA baseline & 75% prior pass) |
+| `test_multilingual.py` (real `BAAI/bge-m3` + FAISS) | **PASS** (EN–HI `0.8250`, EN–MR `0.8323`, EN–FR `0.8091`, dim `1024`, isolation, `is_no_answer`) |
+| `manage.py check` (desktop `UNIRAG_DESKTOP=1`) | **PASS** (`0 silenced`) |
+| `manage.py check` (non-desktop `UNIRAG_DESKTOP=0`, `DJANGO_DEBUG=false`, env MySQL) | **PASS** (`0 silenced`) |
+| `manage.py makemigrations --check --dry-run` | **PASS** (`No changes detected`; expected sandbox SQLite warning) |
+| `git diff --check` | **PASS** |
+| Real BGE-M3 memory stability check (5 warm requests) | **PASS** (`+0.7 MB` warm delta, 4 concurrent threads reused 1 instance) |
+
+#### Blocked / Deferred Items (Not Hidden)
+- **BLOCKED (sandbox):** Live Ollama re-check of `LiveRAGIntegrationTests` (**MBF-018**) — port `11434` unreachable in sandbox; last verified live in Phase 2 (`159/159`).
+- **DEFERRED (Phase 4 / ops):** Multi-worker shared cache backend (e.g., Redis) for multi-process web deployments (`LocMemCache` is single-process), coverage gap below `80%` driven by untouched modules (`audio_extractor.py` 0%, `detector.py` 5%, `workspace/views.py` 51%), long-duration memory soak test, packaged desktop exe (**MBF-022**), live MySQL (**MBF-023**), SMTP (**MBF-024**), and CodeRabbit CLI (not installed in PATH).
+- **Pre-fix baseline note:** MBF-014/MBF-015 timing deltas (`66.24s` → `20.46s`, `0.0760s` → `0.0014s`) reflect the implementation-phase benchmark on the same 10-page table PDF; the single-open guarantee was independently re-verified via Probe 7.
+
+**PHASE 3 — VERIFIED / CLOSED (uncommitted on `fix/phase-3-p2-bugs`; awaiting explicit user approval before starting Phase 4).**
 
 ## Phase 4 — P3 and Remaining Gaps (NOT STARTED)
 

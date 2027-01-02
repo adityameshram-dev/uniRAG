@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 import faiss
 import numpy as np
 from django.contrib.auth import get_user_model
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from apps.RAG.memory.short_term import ShortTermMemory
 from apps.RAG.memory.long_term import LongTermMemory
@@ -1485,3 +1485,222 @@ class MultilingualRAGRegressionTests(TestCase):
                 ],
                 "BAAI/bge-m3",
             )
+
+
+class MetadataPageCountTests(SimpleTestCase):
+    @staticmethod
+    def _make_pdf(path: Path, page_count: int, text: str = "Page text", **save_kwargs) -> Path:
+        import pymupdf
+
+        doc = pymupdf.open()
+        for i in range(1, page_count + 1):
+            page = doc.new_page()
+            if text:
+                page.insert_text((72, 72), f"{text} {i}")
+        doc.save(str(path), **save_kwargs)
+        doc.close()
+        return path
+
+    def test_generate_metadata_counts_pdf_pages_once(self):
+        import pymupdf
+        from apps.RAG.preprocessing import metadata as metadata_mod
+
+        with tempfile.TemporaryDirectory() as directory:
+            single = self._make_pdf(Path(directory) / "single.pdf", 1)
+            multi = self._make_pdf(Path(directory) / "multi.pdf", 4)
+            empty = self._make_pdf(Path(directory) / "empty.pdf", 1, text="")
+
+            for pdf_path, expected in ((single, 1), (multi, 4), (empty, 1)):
+                real_open = pymupdf.open
+                open_calls = 0
+
+                def counting_open(*args, **kwargs):
+                    nonlocal open_calls
+                    open_calls += 1
+                    return real_open(*args, **kwargs)
+
+                with patch("pymupdf.open", side_effect=counting_open):
+                    meta = metadata_mod.generate_metadata("sample text", pdf_path, "pdf")
+
+                self.assertEqual(open_calls, 1, f"Expected 1 open for {pdf_path.name}, got {open_calls}")
+                self.assertEqual(meta["pages"], expected)
+                self.assertEqual(meta["total_pages"], expected)
+
+    def test_count_pages_handles_corrupt_and_encrypted_pdfs_safely(self):
+        import pymupdf
+        from apps.RAG.preprocessing.metadata import count_pages
+
+        with tempfile.TemporaryDirectory() as directory:
+            corrupt = Path(directory) / "corrupt.pdf"
+            corrupt.write_bytes(b"not a pdf")
+            locked = self._make_pdf(
+                Path(directory) / "locked.pdf",
+                2,
+                encryption=pymupdf.PDF_ENCRYPT_AES_256,
+                user_pw="secret",
+                owner_pw="owner",
+            )
+
+            self.assertIsNone(count_pages(corrupt))
+            self.assertIsNone(count_pages(locked))
+
+            restricted = self._make_pdf(
+                Path(directory) / "restricted.pdf",
+                2,
+                encryption=pymupdf.PDF_ENCRYPT_AES_256,
+                owner_pw="owner",
+                permissions=0,
+            )
+            self.assertIsNone(count_pages(restricted))
+
+    def test_process_document_reuses_extracted_page_count_without_reopening_pdf(self):
+        import pymupdf
+        from apps.RAG import pipeline
+        from apps.RAG.embeddings.embedding_model import EMBEDDING_DIMENSION
+
+        with tempfile.TemporaryDirectory() as directory:
+            pdf_path = self._make_pdf(Path(directory) / "reuse.pdf", 3)
+            pages = ["Page 1 content", "Page 2 content", "Page 3 content"]
+
+            real_open = pymupdf.open
+            open_calls = 0
+
+            def counting_open(*args, **kwargs):
+                nonlocal open_calls
+                open_calls += 1
+                return real_open(*args, **kwargs)
+
+            with (
+                patch("pymupdf.open", side_effect=counting_open),
+                patch.object(
+                    pipeline,
+                    "create_embeddings",
+                    return_value=np.ones((1, EMBEDDING_DIMENSION), dtype=np.float32),
+                ),
+                patch.object(pipeline, "store_DB") as mock_store,
+            ):
+                ok = pipeline.process_document(
+                    "\n\n".join(pages),
+                    pdf_path,
+                    "pdf",
+                    pages=pages,
+                )
+
+        self.assertTrue(ok)
+        self.assertEqual(open_calls, 0)
+        stored_meta = mock_store.call_args.args[1]
+        self.assertEqual(stored_meta["pages"], 3)
+        self.assertEqual(stored_meta["total_pages"], 3)
+
+
+class EmbeddingModelCachingTests(SimpleTestCase):
+    def setUp(self):
+        from apps.RAG.embeddings import embedding_model
+
+        embedding_model._embedding_model = None
+        if hasattr(embedding_model, "_embedding_model_pid"):
+            embedding_model._embedding_model_pid = None
+
+    def tearDown(self):
+        from apps.RAG.embeddings import embedding_model
+
+        embedding_model._embedding_model = None
+        if hasattr(embedding_model, "_embedding_model_pid"):
+            embedding_model._embedding_model_pid = None
+
+    def test_module_does_not_eagerly_import_sentence_transformers(self):
+        import subprocess, sys
+
+        code = (
+            "import apps.RAG.embeddings.embedding_model; "
+            "import sys; "
+            "assert 'sentence_transformers' not in sys.modules, 'sentence_transformers imported eagerly!'"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+
+    def test_concurrent_calls_initialize_model_only_once_offline(self):
+        from concurrent.futures import ThreadPoolExecutor
+        import threading
+        import time
+        from apps.RAG.embeddings import embedding_model
+
+        init_calls = 0
+        init_lock = threading.Lock()
+        fake_instance = MagicMock()
+        fake_instance.get_embedding_dimension.return_value = 1024
+
+        def fake_ctor(name, local_files_only=False):
+            nonlocal init_calls
+            self.assertEqual(name, "BAAI/bge-m3")
+            self.assertTrue(local_files_only)
+            time.sleep(0.05)
+            with init_lock:
+                init_calls += 1
+            return fake_instance
+
+        with patch("sentence_transformers.SentenceTransformer", side_effect=fake_ctor):
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                models = list(pool.map(lambda _: embedding_model.get_embedding_model(), range(6)))
+
+        self.assertEqual(init_calls, 1)
+        self.assertTrue(all(model is fake_instance for model in models))
+
+    def test_model_load_failure_resets_cache_and_allows_retry(self):
+        from apps.RAG.embeddings import embedding_model
+
+        fake_instance = MagicMock()
+        fake_instance.get_embedding_dimension.return_value = 1024
+
+        with patch(
+            "sentence_transformers.SentenceTransformer",
+            side_effect=[OSError("missing local model"), fake_instance],
+        ) as mock_ctor:
+            with self.assertRaises(RuntimeError):
+                embedding_model.get_embedding_model()
+            self.assertIsNone(embedding_model._embedding_model)
+            loaded = embedding_model.get_embedding_model()
+
+        self.assertIs(loaded, fake_instance)
+        self.assertEqual(mock_ctor.call_count, 2)
+
+    def test_pid_change_reloads_model_in_child_process(self):
+        from apps.RAG.embeddings import embedding_model
+
+        first = MagicMock()
+        first.get_embedding_dimension.return_value = 1024
+        second = MagicMock()
+        second.get_embedding_dimension.return_value = 1024
+        current = {"pid": 100}
+
+        with (
+            patch("sentence_transformers.SentenceTransformer", side_effect=[first, second]) as mock_ctor,
+            patch("apps.RAG.embeddings.embedding_model.os.getpid", side_effect=lambda: current["pid"]),
+        ):
+            m1 = embedding_model.get_embedding_model()
+            m2 = embedding_model.get_embedding_model()
+            current["pid"] = 200
+            m3 = embedding_model.get_embedding_model()
+            m4 = embedding_model.get_embedding_model()
+
+        self.assertIs(m1, first)
+        self.assertIs(m2, first)
+        self.assertIs(m3, second)
+        self.assertIs(m4, second)
+        self.assertEqual(mock_ctor.call_count, 2)
+
+    def test_wrong_dimension_raises_and_clears_cache(self):
+        from apps.RAG.embeddings import embedding_model
+
+        bad_model = MagicMock()
+        bad_model.get_embedding_dimension.return_value = 768
+
+        with patch("sentence_transformers.SentenceTransformer", return_value=bad_model):
+            with self.assertRaisesRegex(RuntimeError, "768"):
+                embedding_model.get_embedding_model()
+            self.assertIsNone(embedding_model._embedding_model)

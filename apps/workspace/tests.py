@@ -144,8 +144,7 @@ class WorkspacePageTests(TestCase):
                 session.save()
 
                 with (
-                    patch("apps.workspace.services.upload_service.extract", return_value=""),
-                    patch("apps.workspace.services.upload_service.extract_pages", return_value=[]),
+                    patch("apps.workspace.services.upload_service.extract_with_pages", return_value=("", [])),
                     patch("apps.RAG.pipeline.generate_metadata", return_value={}),
                 ):
                     response = self.client.post(
@@ -193,12 +192,8 @@ class WorkspacePageTests(TestCase):
 
                 with (
                     patch(
-                        "apps.workspace.services.upload_service.extract",
-                        return_value="A non-empty document with extractable content.",
-                    ),
-                    patch(
-                        "apps.workspace.services.upload_service.extract_pages",
-                        return_value=None,
+                        "apps.workspace.services.upload_service.extract_with_pages",
+                        return_value=("A non-empty document with extractable content.", None),
                     ),
                     patch(
                         "apps.workspace.services.upload_service.process_document",
@@ -294,12 +289,11 @@ class WorkspacePageTests(TestCase):
                 session.save()
                 with (
                     patch(
-                        "apps.workspace.services.upload_service.extract",
-                        return_value="Valid PDF extracted text for indexing.",
-                    ),
-                    patch(
-                        "apps.workspace.services.upload_service.extract_pages",
-                        return_value=["Valid PDF extracted text for indexing."],
+                        "apps.workspace.services.upload_service.extract_with_pages",
+                        return_value=(
+                            "Valid PDF extracted text for indexing.",
+                            ["Valid PDF extracted text for indexing."],
+                        ),
                     ),
                     patch(
                         "apps.workspace.services.upload_service.process_document",
@@ -346,7 +340,7 @@ class WorkspacePageTests(TestCase):
                 ]
                 session.save()
                 with patch(
-                    "apps.workspace.services.upload_service.extract",
+                    "apps.workspace.services.upload_service.extract_with_pages",
                     side_effect=ValueError(f"parser failed on {upload_path}"),
                 ):
                     response = self.client.post(
@@ -358,6 +352,139 @@ class WorkspacePageTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertNotIn(str(media_root), body)
         self.assertIn("Could not read DOCX", response.json()["results"][0]["error"])
+
+    def test_done_handles_password_protected_pdf_and_continues_valid_pdf(self):
+        chat = Chat.objects.create(user=self.user, title="Mixed PDFs chat")
+        with tempfile.TemporaryDirectory() as directory:
+            media_root = Path(directory)
+            upload_dir = media_root / "uploads" / str(self.user.id)
+            upload_dir.mkdir(parents=True)
+
+            locked_path = upload_dir / "locked.pdf"
+            doc_locked = pymupdf.open()
+            page_locked = doc_locked.new_page()
+            page_locked.insert_text((72, 72), "Protected content")
+            doc_locked.save(
+                str(locked_path),
+                encryption=pymupdf.PDF_ENCRYPT_AES_256,
+                user_pw="secret123",
+                owner_pw="owner123",
+            )
+            doc_locked.close()
+
+            valid_path = upload_dir / "valid.pdf"
+            doc_valid = pymupdf.open()
+            page_valid = doc_valid.new_page()
+            page_valid.insert_text((72, 72), "Readable content in valid PDF")
+            doc_valid.save(str(valid_path))
+            doc_valid.close()
+
+            with override_settings(MEDIA_ROOT=media_root):
+                session = self.client.session
+                session["uploaded_files"] = [
+                    {
+                        "name": "locked.pdf",
+                        "type": "pdf",
+                        "path": str(locked_path.relative_to(media_root)),
+                        "stored_as": "locked.pdf",
+                        "chat_id": chat.id,
+                        "status": "uploaded",
+                    },
+                    {
+                        "name": "valid.pdf",
+                        "type": "pdf",
+                        "path": str(valid_path.relative_to(media_root)),
+                        "stored_as": "valid.pdf",
+                        "chat_id": chat.id,
+                        "status": "uploaded",
+                    },
+                ]
+                session.save()
+
+                with patch(
+                    "apps.workspace.services.upload_service.process_document",
+                    return_value=True,
+                ) as mock_process:
+                    response = self.client.post(
+                        reverse("workspace_done"),
+                        {"chat_id": chat.id},
+                    )
+
+        self.assertEqual(response.status_code, 400)
+        body = response.content.decode("utf-8")
+        self.assertNotIn(str(media_root), body)
+        self.assertNotIn("document closed or encrypted", body.lower())
+
+        results = {item["filename"]: item for item in response.json()["results"]}
+        self.assertEqual(results["locked.pdf"]["status"], "error")
+        self.assertEqual(
+            results["locked.pdf"]["error"],
+            "This PDF is password-protected and cannot be processed without the correct password.",
+        )
+        self.assertNotIn("may be corrupt", results["locked.pdf"]["error"].lower())
+        self.assertEqual(results["valid.pdf"]["status"], "completed")
+        self.assertIn("Readable content", results["valid.pdf"]["text_preview"])
+        mock_process.assert_called_once()
+
+        session = self.client.session
+        session_by_name = {item["name"]: item for item in session["uploaded_files"]}
+        self.assertFalse(session_by_name["locked.pdf"].get("extracted", False))
+        self.assertTrue(session_by_name["locked.pdf"].get("extraction_error", False))
+        self.assertTrue(session_by_name["valid.pdf"].get("extracted", False))
+
+    def test_done_opens_each_pdf_only_once_during_extraction(self):
+        chat = Chat.objects.create(user=self.user, title="Single extraction chat")
+        with tempfile.TemporaryDirectory() as directory:
+            media_root = Path(directory)
+            upload_dir = media_root / "uploads" / str(self.user.id)
+            upload_dir.mkdir(parents=True)
+
+            files = []
+            for name in ("first.pdf", "second.pdf"):
+                pdf_path = upload_dir / name
+                doc = pymupdf.open()
+                page = doc.new_page()
+                page.insert_text((72, 72), f"Content for {name}")
+                doc.save(str(pdf_path))
+                doc.close()
+                files.append(
+                    {
+                        "name": name,
+                        "type": "pdf",
+                        "path": str(pdf_path.relative_to(media_root)),
+                        "stored_as": name,
+                        "chat_id": chat.id,
+                        "status": "uploaded",
+                    }
+                )
+
+            real_open = pymupdf.open
+            open_calls = []
+
+            def counting_open(*args, **kwargs):
+                open_calls.append(Path(args[0]).name)
+                return real_open(*args, **kwargs)
+
+            with override_settings(MEDIA_ROOT=media_root):
+                session = self.client.session
+                session["uploaded_files"] = files
+                session.save()
+
+                with (
+                    patch("pymupdf.open", side_effect=counting_open),
+                    patch(
+                        "apps.workspace.services.upload_service.process_document",
+                        return_value=True,
+                    ),
+                ):
+                    response = self.client.post(
+                        reverse("workspace_done"),
+                        {"chat_id": chat.id},
+                    )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(open_calls.count("first.pdf"), 1)
+        self.assertEqual(open_calls.count("second.pdf"), 1)
 
 
 @skipUnless(
@@ -560,7 +687,212 @@ class UploadValidationUnitTests(TestCase):
     def test_validate_upload_accepts_matching_extension_and_type(self):
         file = SimpleUploadedFile("notes.pdf", b"%PDF-1.4", content_type="application/pdf")
 
-        self.assertEqual(UploadService.validate_upload(file, "pdf"), "pdf")
+        self.assertEqual(
+            UploadService.validate_upload(file, "pdf"), "pdf"
+        )
+
+    @staticmethod
+    def _valid_pdf_bytes() -> bytes:
+        doc = pymupdf.open()
+        page = doc.new_page()
+        page.insert_text((72, 72), "Valid PDF upload test content")
+        data = doc.tobytes()
+        doc.close()
+        return data
+
+    @staticmethod
+    def _valid_docx_bytes() -> bytes:
+        import io
+        from docx import Document
+
+        doc = Document()
+        doc.add_paragraph("Valid DOCX upload test content")
+        buffer = io.BytesIO()
+        doc.save(buffer)
+        return buffer.getvalue()
+
+    @staticmethod
+    def _plain_zip_bytes() -> bytes:
+        import io
+        import zipfile
+
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as zf:
+            zf.writestr("notes.txt", "Not a DOCX document")
+        return buffer.getvalue()
+
+    def test_validate_upload_accepts_real_pdf_and_docx(self):
+        pdf = SimpleUploadedFile("valid.pdf", self._valid_pdf_bytes(), content_type="application/pdf")
+        docx = SimpleUploadedFile(
+            "valid.docx",
+            self._valid_docx_bytes(),
+            content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        )
+        self.assertEqual(UploadService.validate_upload(pdf, "pdf"), "pdf")
+        self.assertEqual(UploadService.validate_upload(docx, "docx"), "docx")
+
+    def test_validate_upload_rejects_empty_file(self):
+        empty = SimpleUploadedFile("empty.pdf", b"", content_type="application/pdf")
+        with self.assertRaisesRegex(UploadValidationError, "empty"):
+            UploadService.validate_upload(empty, "pdf")
+
+    @override_settings(MAX_UPLOAD_SIZE_BYTES=1024)
+    def test_validate_upload_rejects_oversized_file_with_413(self):
+        oversized = SimpleUploadedFile(
+            "big.pdf",
+            b"%PDF-1.4\n" + b"0" * 2048,
+            content_type="application/pdf",
+        )
+        with self.assertRaises(UploadValidationError) as ctx:
+            UploadService.validate_upload(oversized, "pdf")
+        self.assertEqual(ctx.exception.status, 413)
+        self.assertIn("size", ctx.exception.message.lower())
+
+    @override_settings(MAX_UPLOAD_SIZE_BYTES=1024)
+    def test_save_file_enforces_limit_on_spoofed_size_and_cleans_partial(self):
+        payload = b"%PDF-1.4\n" + b"A" * 2048
+        spoofed = SimpleUploadedFile("spoofed.pdf", payload, content_type="application/pdf")
+        spoofed.size = 100
+        with tempfile.TemporaryDirectory() as directory:
+            media_root = Path(directory)
+            with override_settings(MEDIA_ROOT=media_root):
+                with self.assertRaises(UploadValidationError) as ctx:
+                    UploadService.save_file(spoofed, user_id=1)
+                self.assertEqual(ctx.exception.status, 413)
+                upload_dir = media_root / "uploads" / "1"
+                self.assertEqual(list(upload_dir.glob("*")), [])
+
+    def test_validate_upload_rejects_txt_and_pdf_renamed_as_txt(self):
+        txt = SimpleUploadedFile("notes.txt", b"plain text", content_type="text/plain")
+        disguised = SimpleUploadedFile(
+            "fake.txt",
+            self._valid_pdf_bytes(),
+            content_type="application/pdf",
+        )
+        for bad_file in (txt, disguised):
+            with self.assertRaises(UploadValidationError):
+                UploadService.validate_upload(bad_file, "pdf")
+
+    def test_validate_upload_rejects_txt_renamed_as_pdf(self):
+        disguised = SimpleUploadedFile(
+            "notes.pdf",
+            b"This is plain text disguised as a PDF.",
+            content_type="application/pdf",
+        )
+        with self.assertRaisesRegex(UploadValidationError, "content|signature|valid"):
+            UploadService.validate_upload(disguised, "pdf")
+
+    def test_validate_upload_rejects_invalid_docx_bytes_and_non_docx_zip(self):
+        plain = SimpleUploadedFile(
+            "fake.docx",
+            b"not a zip archive at all",
+            content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        )
+        wrong_zip = SimpleUploadedFile(
+            "wrong.docx",
+            self._plain_zip_bytes(),
+            content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        )
+        for bad_file in (plain, wrong_zip):
+            with self.assertRaisesRegex(UploadValidationError, "docx|content|valid"):
+                UploadService.validate_upload(bad_file, "docx")
+
+    def test_upload_endpoint_handles_duplicates_and_mixed_valid_invalid(self):
+        user = User.objects.create_user(
+            username="uploadtester",
+            email="uploadtester@example.com",
+            password="secret123",
+        )
+        self.client.force_login(user)
+
+        with tempfile.TemporaryDirectory() as directory:
+            with override_settings(MEDIA_ROOT=Path(directory)):
+                valid_resp = self.client.post(
+                    reverse("workspace_upload"),
+                    {
+                        "type": "pdf",
+                        "file": SimpleUploadedFile(
+                            "report.pdf",
+                            self._valid_pdf_bytes(),
+                            content_type="application/pdf",
+                        ),
+                    },
+                )
+                self.assertEqual(valid_resp.status_code, 200)
+                chat_id = valid_resp.json()["chat_id"]
+
+                # Duplicate in the same chat is rejected.
+                dup_resp = self.client.post(
+                    reverse("workspace_upload"),
+                    {
+                        "type": "pdf",
+                        "chat_id": chat_id,
+                        "file": SimpleUploadedFile(
+                            "report.pdf",
+                            self._valid_pdf_bytes(),
+                            content_type="application/pdf",
+                        ),
+                    },
+                )
+                self.assertEqual(dup_resp.status_code, 400)
+                self.assertIn("already been uploaded", dup_resp.json()["error"].lower())
+
+                # Same filename in a different chat is allowed.
+                other_chat_resp = self.client.post(
+                    reverse("workspace_upload"),
+                    {
+                        "type": "pdf",
+                        "file": SimpleUploadedFile(
+                            "report.pdf",
+                            self._valid_pdf_bytes(),
+                            content_type="application/pdf",
+                        ),
+                    },
+                )
+                self.assertEqual(other_chat_resp.status_code, 200)
+                self.assertNotEqual(other_chat_resp.json()["chat_id"], chat_id)
+
+                # Disguised invalid file in the same chat is rejected without saving.
+                bad_resp = self.client.post(
+                    reverse("workspace_upload"),
+                    {
+                        "type": "pdf",
+                        "chat_id": chat_id,
+                        "file": SimpleUploadedFile(
+                            "disguised.pdf",
+                            b"hello world not a pdf",
+                            content_type="application/pdf",
+                        ),
+                    },
+                )
+                self.assertEqual(bad_resp.status_code, 400)
+
+                # Corrupt PDF with a PDF header fails safely during processing.
+                corrupt_upload = self.client.post(
+                    reverse("workspace_upload"),
+                    {
+                        "type": "pdf",
+                        "chat_id": chat_id,
+                        "file": SimpleUploadedFile(
+                            "corrupt_header.pdf",
+                            b"%PDF-1.4\n%%corrupted garbage bytes",
+                            content_type="application/pdf",
+                        ),
+                    },
+                )
+                self.assertEqual(corrupt_upload.status_code, 200)
+                with patch(
+                    "apps.workspace.services.upload_service.process_document",
+                    return_value=True,
+                ):
+                    done_resp = self.client.post(
+                        reverse("workspace_done"),
+                        {"chat_id": chat_id},
+                    )
+                self.assertEqual(done_resp.status_code, 400)
+                results = {item["filename"]: item for item in done_resp.json()["results"]}
+                self.assertEqual(results["report.pdf"]["status"], "completed")
+                self.assertEqual(results["corrupt_header.pdf"]["status"], "error")
 
     def test_validate_upload_rejects_missing_file(self):
         with self.assertRaises(UploadValidationError):
@@ -577,6 +909,162 @@ class UploadValidationUnitTests(TestCase):
 
         with self.assertRaisesRegex(UploadValidationError, "not allowed"):
             UploadService.validate_upload(file, "pdf")
+
+    def test_upload_rejects_invalid_file_without_creating_orphan_chat(self):
+        user = User.objects.create_user(
+            username="orphancheck",
+            email="orphancheck@example.com",
+            password="secret123",
+        )
+        self.client.force_login(user)
+        before_count = Chat.objects.filter(user=user).count()
+
+        with tempfile.TemporaryDirectory() as directory:
+            with override_settings(MEDIA_ROOT=Path(directory)):
+                resp = self.client.post(
+                    reverse("workspace_upload"),
+                    {
+                        "type": "pdf",
+                        "file": SimpleUploadedFile(
+                            "disguised.pdf",
+                            b"plain text not a pdf",
+                            content_type="application/pdf",
+                        ),
+                    },
+                )
+
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(Chat.objects.filter(user=user).count(), before_count)
+
+    def test_upload_duplicate_check_is_case_insensitive(self):
+        user = User.objects.create_user(
+            username="dupcase",
+            email="dupcase@example.com",
+            password="secret123",
+        )
+        self.client.force_login(user)
+        with tempfile.TemporaryDirectory() as directory:
+            with override_settings(MEDIA_ROOT=Path(directory)):
+                first = self.client.post(
+                    reverse("workspace_upload"),
+                    {
+                        "type": "pdf",
+                        "file": SimpleUploadedFile(
+                            "report.pdf",
+                            self._valid_pdf_bytes(),
+                            content_type="application/pdf",
+                        ),
+                    },
+                )
+                self.assertEqual(first.status_code, 200)
+                chat_id = first.json()["chat_id"]
+
+                second = self.client.post(
+                    reverse("workspace_upload"),
+                    {
+                        "type": "pdf",
+                        "chat_id": chat_id,
+                        "file": SimpleUploadedFile(
+                            "REPORT.pdf",
+                            self._valid_pdf_bytes(),
+                            content_type="application/pdf",
+                        ),
+                    },
+                )
+                self.assertEqual(second.status_code, 400)
+                self.assertIn("already been uploaded", second.json()["error"].lower())
+
+    @override_settings(MAX_PROFILE_IMAGE_SIZE_BYTES=1024)
+    def test_update_profile_rejects_invalid_and_oversized_profile_image(self):
+        user = User.objects.create_user(
+            username="profcheck",
+            email="profcheck@example.com",
+            password="secret123",
+        )
+        self.client.force_login(user)
+        with tempfile.TemporaryDirectory() as directory:
+            with override_settings(MEDIA_ROOT=Path(directory)):
+                # Disguised PHP script
+                php_resp = self.client.post(
+                    reverse("update_profile"),
+                    {
+                        "username": "profcheck",
+                        "email": "profcheck@example.com",
+                        "profile_image": SimpleUploadedFile(
+                            "avatar.php",
+                            b"<?php echo 1; ?>",
+                            content_type="image/png",
+                        ),
+                    },
+                )
+                self.assertEqual(php_resp.status_code, 400)
+                self.assertFalse(php_resp.json()["success"])
+
+                # Non-image bytes disguised as PNG
+                fake_png = self.client.post(
+                    reverse("update_profile"),
+                    {
+                        "username": "profcheck",
+                        "email": "profcheck@example.com",
+                        "profile_image": SimpleUploadedFile(
+                            "avatar.png",
+                            b"not actually a png",
+                            content_type="image/png",
+                        ),
+                    },
+                )
+                self.assertEqual(fake_png.status_code, 400)
+
+                # Oversized PNG
+                big_png = self.client.post(
+                    reverse("update_profile"),
+                    {
+                        "username": "profcheck",
+                        "email": "profcheck@example.com",
+                        "profile_image": SimpleUploadedFile(
+                            "big.png",
+                            b"\x89PNG\r\n\x1a\n" + b"\x00" * 2048,
+                            content_type="image/png",
+                        ),
+                    },
+                )
+                self.assertEqual(big_png.status_code, 413)
+
+                # Valid small PNG succeeds
+                ok_png = self.client.post(
+                    reverse("update_profile"),
+                    {
+                        "username": "profcheck",
+                        "email": "profcheck@example.com",
+                        "profile_image": SimpleUploadedFile(
+                            "valid.png",
+                            b"\x89PNG\r\n\x1a\n" + b"\x00" * 32,
+                            content_type="image/png",
+                        ),
+                    },
+                )
+                self.assertEqual(ok_png.status_code, 200)
+                self.assertTrue(ok_png.json()["success"])
+
+    def test_validate_upload_image_and_audio_content_signatures(self):
+        valid_samples = [
+            ("photo.png", "image", b"\x89PNG\r\n\x1a\n" + b"\x00" * 16),
+            ("photo.jpg", "image", b"\xff\xd8\xff\xe0" + b"\x00" * 16),
+            ("photo.jpeg", "image", b"\xff\xd8\xff\xe1" + b"\x00" * 16),
+            ("photo.webp", "image", b"RIFF\x10\x00\x00\x00WEBP" + b"\x00" * 8),
+            ("clip.wav", "audio", b"RIFF\x10\x00\x00\x00WAVE" + b"\x00" * 8),
+            ("clip.mp3", "audio", b"ID3\x03\x00\x00" + b"\x00" * 16),
+            ("frame.mp3", "audio", b"\xff\xfb\x90\x00" + b"\x00" * 16),
+            ("clip.m4a", "audio", b"\x00\x00\x00\x18ftypM4A " + b"\x00" * 8),
+            ("clip.webm", "audio", b"\x1a\x45\xdf\xa3" + b"\x00" * 16),
+        ]
+        for filename, file_type, payload in valid_samples:
+            f_ok = SimpleUploadedFile(filename, payload, content_type="application/octet-stream")
+            self.assertEqual(UploadService.validate_upload(f_ok, file_type), file_type)
+
+            f_bad = SimpleUploadedFile(filename, b"BADHEADER" * 4, content_type="application/octet-stream")
+            with self.assertRaises(UploadValidationError, msg=f"Expected rejection for invalid {filename}"):
+                UploadService.validate_upload(f_bad, file_type)
 
 
 class ChatMessageEditTests(TestCase):
@@ -1235,3 +1723,254 @@ class CleanupIntegrationTests(TestCase):
         self.assertEqual(hit_id, "0")
         self.assertEqual(loader.get_metadata()[hit_id]["chunk_text"], "Surviving Vector")
         self.assertLess(float(distances[0][0]), 1e-4)
+
+
+class ChatInputValidationTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="chatvalidator",
+            email="chatvalidator@example.com",
+            password="secret123",
+        )
+        self.client.force_login(self.user)
+        self.chat = Chat.objects.create(user=self.user, title="Validation chat")
+
+    def _mock_rag_response(self):
+        return {
+            "answer": "Grounded answer.",
+            "sources": [],
+            "document_sources": [],
+            "retrieved_chunks": [],
+        }
+
+    def test_empty_and_whitespace_questions_rejected_before_rag(self):
+        with patch("apps.workspace.views.RAGService.answer") as mock_answer:
+            for value in ("", "   \n\t  "):
+                response = self.client.post(
+                    reverse("workspace_chat"),
+                    {"question": value, "chat_id": self.chat.id},
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertFalse(response.json()["success"])
+            mock_answer.assert_not_called()
+
+    @override_settings(MAX_CHAT_QUESTION_LENGTH=4000)
+    def test_question_length_boundaries(self):
+        with patch(
+            "apps.workspace.views.RAGService.answer",
+            return_value=self._mock_rag_response(),
+        ) as mock_answer:
+            ok_resp = self.client.post(
+                reverse("workspace_chat"),
+                {"question": "a" * 4000, "chat_id": self.chat.id},
+            )
+            self.assertEqual(ok_resp.status_code, 200)
+            self.assertEqual(mock_answer.call_count, 1)
+
+            for oversized in ("a" * 4001, "x" * 100000):
+                bad_resp = self.client.post(
+                    reverse("workspace_chat"),
+                    {"question": oversized, "chat_id": self.chat.id},
+                )
+                self.assertEqual(bad_resp.status_code, 400)
+                self.assertFalse(bad_resp.json()["success"])
+                self.assertIn("4000", bad_resp.json()["error"])
+
+            # Oversized questions must never reach RAG.
+            self.assertEqual(mock_answer.call_count, 1)
+
+    @override_settings(MAX_CHAT_QUESTION_LENGTH=500)
+    def test_oversized_question_does_not_create_new_chat(self):
+        before_count = Chat.objects.filter(user=self.user).count()
+        with patch("apps.workspace.views.RAGService.answer") as mock_answer:
+            response = self.client.post(
+                reverse("workspace_chat"),
+                {"question": "q" * 501},
+            )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Chat.objects.filter(user=self.user).count(), before_count)
+        mock_answer.assert_not_called()
+
+    def test_top_k_valid_and_missing_values(self):
+        with patch(
+            "apps.workspace.views.RAGService.answer",
+            return_value=self._mock_rag_response(),
+        ) as mock_answer:
+            for raw, expected in [(None, 5), ("", 5), ("1", 1), ("5", 5), ("20", 20)]:
+                data = {"question": "Valid question?", "chat_id": self.chat.id}
+                if raw is not None:
+                    data["top_k"] = raw
+                response = self.client.post(reverse("workspace_chat"), data)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(mock_answer.call_args.args[1].top_k, expected)
+
+    def test_top_k_out_of_range_and_invalid_values_return_400(self):
+        with patch("apps.workspace.views.RAGService.answer") as mock_answer:
+            for bad_value in ("0", "-1", "-50", "21", "100", "null", "abc", "3.5"):
+                response = self.client.post(
+                    reverse("workspace_chat"),
+                    {
+                        "question": "Valid question?",
+                        "chat_id": self.chat.id,
+                        "top_k": bad_value,
+                    },
+                )
+                self.assertEqual(
+                    response.status_code,
+                    400,
+                    f"Expected 400 for top_k={bad_value!r}, got {response.status_code}",
+                )
+                self.assertFalse(response.json()["success"])
+            mock_answer.assert_not_called()
+
+    @override_settings(MAX_CHAT_QUESTION_LENGTH=4000)
+    def test_multilingual_questions_accepted(self):
+        questions = [
+            "What is the main topic of the document?",
+            "इस दस्तावेज़ का मुख्य विषय क्या है?",
+            "या दस्तऐवजाचा मुख्य विषय काय आहे?",
+            "Is document ka main summary batao please?",
+        ]
+        with patch(
+            "apps.workspace.views.RAGService.answer",
+            return_value=self._mock_rag_response(),
+        ):
+            for question in questions:
+                response = self.client.post(
+                    reverse("workspace_chat"),
+                    {"question": question, "chat_id": self.chat.id},
+                )
+                self.assertEqual(response.status_code, 200)
+
+    @override_settings(MAX_CHAT_QUESTION_LENGTH=4000)
+    def test_edit_chat_message_rejects_oversized_content(self):
+        message = ChatMessage.objects.create(
+            chat=self.chat,
+            role="user",
+            content="Original message",
+        )
+        response = self.client.post(
+            reverse(
+                "edit_chat_message",
+                kwargs={"chat_id": self.chat.id, "message_id": message.id},
+            ),
+            {"content": "x" * 4001},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json()["success"])
+        message.refresh_from_db()
+        self.assertEqual(message.content, "Original message")
+
+    def test_chat_maps_llm_offline_timeout_and_retrieval_errors(self):
+        from apps.RAG.retrieval.exceptions import (
+            LLMConnectionError,
+            LLMTimeoutError,
+            RetrievalError,
+        )
+
+        cases = [
+            (LLMConnectionError("refused"), 503, "offline"),
+            (LLMTimeoutError("timed out"), 504, "timed out"),
+            (RetrievalError("secret /internal/path faiss id=42"), 500, "can't find related content"),
+            (RuntimeError("unexpected boom"), 500, "unexpected error"),
+        ]
+        for exc, expected_status, expected_snippet in cases:
+            with patch("apps.workspace.views.RAGService.answer", side_effect=exc):
+                resp = self.client.post(
+                    reverse("workspace_chat"),
+                    {"question": "Valid question?", "chat_id": self.chat.id},
+                )
+            self.assertEqual(resp.status_code, expected_status)
+            body = resp.json()["error"].lower()
+            self.assertIn(expected_snippet, body)
+            self.assertNotIn("/internal/path", body)
+
+    def test_update_profile_replaces_old_profile_image_and_removes_photo(self):
+        png_1 = b"\x89PNG\r\n\x1a\n" + b"\x01" * 24
+        png_2 = b"\x89PNG\r\n\x1a\n" + b"\x02" * 24
+        with tempfile.TemporaryDirectory() as directory:
+            media_root = Path(directory)
+            with override_settings(MEDIA_ROOT=media_root):
+                r1 = self.client.post(
+                    reverse("update_profile"),
+                    {
+                        "username": self.user.username,
+                        "email": self.user.email,
+                        "profile_image": SimpleUploadedFile("first.png", png_1, content_type="image/png"),
+                    },
+                )
+                self.assertEqual(r1.status_code, 200)
+                first_url = r1.json()["profile"]["profile_image"]
+                first_name = Path(first_url).name
+                self.assertTrue((media_root / "profile_photos" / first_name).exists())
+
+                r2 = self.client.post(
+                    reverse("update_profile"),
+                    {
+                        "username": self.user.username,
+                        "email": self.user.email,
+                        "profile_image": SimpleUploadedFile("second.png", png_2, content_type="image/png"),
+                    },
+                )
+                self.assertEqual(r2.status_code, 200)
+                second_name = Path(r2.json()["profile"]["profile_image"]).name
+                self.assertFalse((media_root / "profile_photos" / first_name).exists())
+                self.assertTrue((media_root / "profile_photos" / second_name).exists())
+
+                r3 = self.client.post(
+                    reverse("update_profile"),
+                    {
+                        "username": self.user.username,
+                        "email": self.user.email,
+                        "remove_photo": "true",
+                    },
+                )
+                self.assertEqual(r3.status_code, 200)
+                self.assertTrue(r3.json()["profile"]["photo_removed"])
+                self.assertFalse((media_root / "profile_photos" / second_name).exists())
+
+    def test_workspace_settings_privacy_rename_and_password_api_contracts(self):
+        # Settings save/get
+        self.assertEqual(self.client.post(reverse("save_user_settings"), {}).status_code, 400)
+        s_ok = self.client.post(
+            reverse("save_user_settings"),
+            {"theme": "dark", "font_size": "large", "accent_color": "green"},
+        )
+        self.assertEqual(s_ok.status_code, 200)
+        self.assertEqual(self.client.get(reverse("get_user_settings")).json()["settings"]["theme"], "dark")
+
+        # Privacy save/get
+        p_ok = self.client.post(reverse("save_privacy"), {"analytics": "0", "training": "1"})
+        self.assertEqual(p_ok.status_code, 200)
+        p_get = self.client.get(reverse("get_privacy")).json()["privacy"]
+        self.assertFalse(p_get["analytics"])
+        self.assertTrue(p_get["training"])
+
+        # Rename chat validation & success
+        rename_url = reverse("rename_chat", kwargs={"chat_id": self.chat.id})
+        self.assertEqual(self.client.post(rename_url, {"title": ""}).status_code, 400)
+        self.assertEqual(self.client.post(rename_url, {"title": "a" * 256}).status_code, 400)
+        self.assertEqual(self.client.post(rename_url, {"title": "Renamed"}).status_code, 200)
+        self.chat.refresh_from_db()
+        self.assertEqual(self.chat.title, "Renamed")
+
+        # Change password validation & success
+        pw_url = reverse("change_password")
+        self.assertEqual(
+            self.client.post(pw_url, {"current_password": "wrong", "new_password": "newstrongpassword", "confirm_password": "newstrongpassword"}).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.post(pw_url, {"current_password": "secret123", "new_password": "short", "confirm_password": "short"}).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.post(pw_url, {"current_password": "secret123", "new_password": "newstrongpassword", "confirm_password": "mismatchpassword"}).status_code,
+            400,
+        )
+        ok_pw = self.client.post(
+            pw_url,
+            {"current_password": "secret123", "new_password": "newstrongpassword", "confirm_password": "newstrongpassword"},
+        )
+        self.assertEqual(ok_pw.status_code, 200)
+        self.assertTrue(ok_pw.json()["success"])

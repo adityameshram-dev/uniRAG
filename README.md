@@ -188,6 +188,20 @@ Key security and database environment variables:
 | `UNIRAG_DESKTOP` | `1` for desktop SQLite + `%LOCALAPPDATA%\UniRAG` mode, `0` for MySQL mode |
 | `DB_NAME` / `DB_USER` / `DB_PASSWORD` / `DB_HOST` / `DB_PORT` | MySQL connection settings (used when `UNIRAG_DESKTOP=0`) |
 | `UNIRAG_BLIP_MODEL_PATH` | Local BLIP image-captioning model directory; image captioning stays offline and reports a clear error if the directory/files are unavailable |
+| `UNIRAG_MAX_UPLOAD_SIZE_MB` | Maximum document upload size in MB (default: `25`; validated server-side with content-signature checks) |
+| `UNIRAG_MAX_PROFILE_IMAGE_SIZE_MB` | Maximum profile photo upload size in MB (default: `5`; `.png`/`.jpg`/`.jpeg`/`.webp` magic-byte validated) |
+| `UNIRAG_MAX_CHAT_QUESTION_LENGTH` | Maximum chat question length in characters (default: `4000`; `top_k` must be an integer between `1` and `20`) |
+| `UNIRAG_AUTH_RATE_LIMIT_ENABLED` | Enable/disable local cache-backed rate limiting on login and password reset (default: `true`) |
+| `UNIRAG_LOGIN_RATE_LIMIT_MAX_ATTEMPTS` / `UNIRAG_LOGIN_RATE_LIMIT_WINDOW_SECONDS` | Failed login attempt limit and window in seconds (defaults: `5` / `300`) |
+| `UNIRAG_PASSWORD_RESET_RATE_LIMIT_MAX_ATTEMPTS` / `UNIRAG_PASSWORD_RESET_RATE_LIMIT_WINDOW_SECONDS` | Password reset request limit and window in seconds (defaults: `5` / `300`) |
+
+Supported upload formats are `.pdf`, `.docx`, `.png`, `.jpg`, `.jpeg`, `.webp`,
+`.wav`, `.mp3`, `.m4a`, and `.webm` (`.txt` is not supported). Uploads are
+validated against empty files, maximum size (including during streaming disk
+writes), and actual file content signatures/ZIP structure. Password-protected
+and permission-restricted PDFs return safe, document-specific error messages
+without exposing PyMuPDF exceptions or internal paths, while remaining files in
+the batch continue processing.
 
 For image captioning, place the BLIP processor and model files in a local
 directory (the default is `models/blip-image-captioning-base`) or set
@@ -291,9 +305,14 @@ timeout and falls back to a rule-based query when it fails.
 ### Embedding index compatibility
 
 Document and query embeddings both use `BAAI/bge-m3` (1024 dimensions,
-unnormalized) and are recorded in `index_manifest.json`. An older index without
-a manifest, or with another model identity, is rejected rather than silently
-mixed with new vectors.
+unnormalized) and are recorded in `index_manifest.json`. The model is loaded
+lazily on first embedding request (`sentence_transformers` is not imported at
+module load time), remains strictly offline (`local_files_only=True`,
+`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`), and is cached per process with
+thread-safe double-checked locking and PID-change safety. Plan for at least
+**2 GB+ RAM** for the BGE-M3 process once warmed (~1.9 GB RSS measured after
+the first forward pass). An older index without a manifest, or with another
+model identity, is rejected rather than silently mixed with new vectors.
 
 To explicitly rebuild an existing index, run:
 

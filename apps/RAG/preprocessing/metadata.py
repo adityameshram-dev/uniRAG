@@ -2,9 +2,13 @@
 
 from pathlib import Path
 from datetime import datetime
+import gc
+import logging
 import os
 import re
 import pymupdf
+
+logger = logging.getLogger(__name__)
 
 
 def get_filename(file_path):
@@ -23,10 +27,21 @@ def count_pages(file_path):
     extension = Path(file_path).suffix.lower()
 
     if extension == ".pdf":
-        document = pymupdf.open(file_path)
-        pages = len(document)
-        document.close()
-        return pages
+        failed = False
+        try:
+            with pymupdf.open(file_path) as document:
+                if bool(getattr(document, "is_encrypted", False)):
+                    return None
+                permissions = getattr(document, "permissions", None)
+                if isinstance(permissions, int) and not (permissions & pymupdf.PDF_PERM_COPY):
+                    return None
+                return len(document)
+        except Exception as exc:
+            logger.warning("Could not count pages for PDF %s: %s", file_path, exc)
+            failed = True
+        if failed:
+            gc.collect()
+        return None
 
     elif extension in [".png", ".jpg", ".jpeg"]:
         return 1
@@ -84,16 +99,26 @@ def count_characters(text):
     return len(text)
 
 
-def generate_metadata(text, file_path, file_type, user_id=None, chat_id=None, image_data=None, original_name=None):
-    
+def generate_metadata(
+    text,
+    file_path,
+    file_type,
+    user_id=None,
+    chat_id=None,
+    image_data=None,
+    original_name=None,
+    page_count=None,
+):
+    resolved_page_count = page_count if page_count is not None else count_pages(file_path)
+
     metadata = {
         "filename": get_filename(file_path),
         "original_name": original_name or get_filename(file_path),
         "extension": get_extension(file_path),
         "document_type": file_type,
         "file_size_mb": get_file_size_mb(file_path),
-        "pages": count_pages(file_path),
-        "total_pages": count_pages(file_path),
+        "pages": resolved_page_count,
+        "total_pages": resolved_page_count,
         "upload_date": get_upload_date(),
         "language": get_language(file_path,text),
         "word_count": count_words(text),

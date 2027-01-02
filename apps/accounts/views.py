@@ -19,6 +19,18 @@ from django.core.mail import send_mail
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.forms import PasswordChangeForm
 
+from .rate_limit import (
+    clear_attempts,
+    consume_attempt,
+    get_client_ip,
+    make_rate_limit_key,
+    refund_attempt,
+)
+
+GENERIC_PASSWORD_RESET_MESSAGE = (
+    "If an account exists with that email, a password reset link will be sent."
+)
+
 def auth_view(request):
     if request.user.is_authenticated:
         return redirect("workspace")
@@ -125,6 +137,31 @@ def auth_view(request):
                     }
                 )
 
+            max_attempts = int(getattr(settings, "LOGIN_RATE_LIMIT_MAX_ATTEMPTS", 5))
+            window_seconds = int(getattr(settings, "LOGIN_RATE_LIMIT_WINDOW_SECONDS", 300))
+            client_ip = get_client_ip(request)
+            ip_ident_key = make_rate_limit_key("login_ident", client_ip, identifier)
+            ip_key = make_rate_limit_key("login_ip", client_ip)
+            login_rules = [
+                (ip_ident_key, max_attempts, window_seconds),
+                (ip_key, max_attempts * 3, window_seconds),
+            ]
+            # Atomically reserve a rate-limit slot before authenticate() to prevent
+            # concurrent brute-force requests from bypassing the configured cap.
+            blocked, retry_after = consume_attempt(login_rules)
+            if blocked:
+                response = render(
+                    request,
+                    "accounts/auth.html",
+                    {
+                        "message": "Too many login attempts. Please try again later.",
+                        "message_type": "error",
+                    },
+                    status=429,
+                )
+                response["Retry-After"] = str(retry_after)
+                return response
+
             User = get_user_model()
             user_obj = None
 
@@ -163,6 +200,8 @@ def auth_view(request):
                     }
                 )
 
+            clear_attempts([ip_ident_key])
+            refund_attempt([ip_key])
             login(request, user)
             return redirect("workspace")
 
@@ -192,6 +231,31 @@ def forgot_view(request):
                     "message_type": "error",
                 }
             )
+
+        max_attempts = int(
+            getattr(settings, "PASSWORD_RESET_RATE_LIMIT_MAX_ATTEMPTS", 5)
+        )
+        window_seconds = int(
+            getattr(settings, "PASSWORD_RESET_RATE_LIMIT_WINDOW_SECONDS", 300)
+        )
+        client_ip = get_client_ip(request)
+        reset_rules = [
+            (make_rate_limit_key("reset_ip", client_ip), max_attempts, window_seconds),
+            (make_rate_limit_key("reset_email", email), max_attempts, window_seconds),
+        ]
+        blocked, retry_after = consume_attempt(reset_rules)
+        if blocked:
+            response = render(
+                request,
+                "accounts/forgot.html",
+                {
+                    "message": "Too many password reset requests. Please try again later.",
+                    "message_type": "error",
+                },
+                status=429,
+            )
+            response["Retry-After"] = str(retry_after)
+            return response
 
         user = User.objects.filter(email__iexact=email).first()
 
@@ -224,24 +288,14 @@ def forgot_view(request):
                 fail_silently=False,
             )
 
-            return render(
-                request,
-                "accounts/forgot.html",
-                {
-                    "message": "A password reset link has been sent to your email.",
-                    "message_type": "success",
-                }
-            )
-
-        else:
-            return render(
-                request,
-                "accounts/forgot.html",
-                {
-                    "message": "If an account exists with that email, a password reset link will be sent.",
-                    "message_type": "success",
-                }
-            )
+        return render(
+            request,
+            "accounts/forgot.html",
+            {
+                "message": GENERIC_PASSWORD_RESET_MESSAGE,
+                "message_type": "success",
+            }
+        )
 
     return render(
         request,
@@ -250,6 +304,29 @@ def forgot_view(request):
 
 
 def reset_view(request, uidb64, token):
+    if request.method == "POST":
+        max_attempts = int(
+            getattr(settings, "PASSWORD_RESET_RATE_LIMIT_MAX_ATTEMPTS", 5)
+        )
+        window_seconds = int(
+            getattr(settings, "PASSWORD_RESET_RATE_LIMIT_WINDOW_SECONDS", 300)
+        )
+        client_ip = get_client_ip(request)
+        blocked, retry_after = consume_attempt(
+            [(make_rate_limit_key("reset_confirm_ip", client_ip), max_attempts, window_seconds)]
+        )
+        if blocked:
+            response = render(
+                request,
+                "accounts/resetpass.html",
+                {
+                    "message": "Too many password reset attempts. Please try again later.",
+                    "message_type": "error",
+                },
+                status=429,
+            )
+            response["Retry-After"] = str(retry_after)
+            return response
 
     try:
         uid = force_str(urlsafe_base64_decode(uidb64))

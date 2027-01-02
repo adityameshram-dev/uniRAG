@@ -1,9 +1,10 @@
 import logging
 import uuid
+import zipfile
 from pathlib import Path
 from typing import Any
 
-from apps.documents.extractor import extract, extract_pages
+from apps.documents.extractor import extract_with_pages
 from apps.RAG.pipeline import process_document
 
 from django.conf import settings
@@ -64,7 +65,7 @@ class UploadService:
             if not cls._belongs_to_chat(rec, chat_id):
                 continue
             if (
-                rec.get("name") == uploaded_file.name
+                (rec.get("name") or "").casefold() == uploaded_file.name.casefold()
                 and rec.get("type") == normalized_type
             ):
                 raise UploadValidationError("This file has already been uploaded.")
@@ -82,7 +83,108 @@ class UploadService:
         return cls.build_response(record)
 
     @staticmethod
+    def _max_upload_size_bytes() -> int:
+        configured = getattr(settings, "MAX_UPLOAD_SIZE_BYTES", None)
+        if configured is not None:
+            return int(configured)
+        max_mb = int(getattr(settings, "MAX_UPLOAD_SIZE_MB", 25))
+        return max_mb * 1024 * 1024
+
+    @staticmethod
+    def _format_size_limit(max_bytes: int) -> str:
+        mb = max_bytes / (1024 * 1024)
+        if mb >= 1:
+            return f"{mb:g} MB"
+        return f"{max_bytes} bytes"
+
+    @staticmethod
+    def _validate_content_signature(uploaded_file: UploadedFile, extension: str) -> None:
+        position = 0
+        seekable = hasattr(uploaded_file, "seek")
+        if hasattr(uploaded_file, "tell"):
+            try:
+                position = uploaded_file.tell()
+            except Exception:
+                position = 0
+
+        try:
+            if seekable:
+                uploaded_file.seek(0)
+            header = uploaded_file.read(1024) or b""
+
+            if extension == ".pdf":
+                if b"%PDF-" not in header:
+                    raise UploadValidationError(
+                        "Invalid PDF file content. The file signature does not match a PDF document."
+                    )
+                return
+
+            if extension == ".docx":
+                if not header.startswith(b"PK\x03\x04"):
+                    raise UploadValidationError(
+                        "Invalid DOCX file content. The file is not a valid DOCX archive."
+                    )
+                if seekable:
+                    uploaded_file.seek(0)
+                try:
+                    with zipfile.ZipFile(uploaded_file) as archive:
+                        names = set(archive.namelist())
+                except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError, ValueError):
+                    raise UploadValidationError(
+                        "Invalid DOCX file content. The file is corrupt or not a valid DOCX archive."
+                    ) from None
+                if "[Content_Types].xml" not in names or "word/document.xml" not in names:
+                    raise UploadValidationError(
+                        "Invalid DOCX file content. Required DOCX structure is missing."
+                    )
+                return
+
+            if extension == ".png":
+                if not header.startswith(b"\x89PNG\r\n\x1a\n"):
+                    raise UploadValidationError("Invalid PNG image content.")
+                return
+
+            if extension in {".jpg", ".jpeg"}:
+                if not header.startswith(b"\xff\xd8\xff"):
+                    raise UploadValidationError("Invalid JPEG image content.")
+                return
+
+            if extension == ".webp":
+                if not (len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WEBP"):
+                    raise UploadValidationError("Invalid WebP image content.")
+                return
+
+            if extension == ".wav":
+                if not (len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WAVE"):
+                    raise UploadValidationError("Invalid WAV audio content.")
+                return
+
+            if extension == ".mp3":
+                is_id3 = header.startswith(b"ID3")
+                is_mpeg = len(header) >= 2 and header[0] == 0xFF and (header[1] & 0xE0) == 0xE0
+                if not (is_id3 or is_mpeg):
+                    raise UploadValidationError("Invalid MP3 audio content.")
+                return
+
+            if extension == ".m4a":
+                if not (len(header) >= 8 and header[4:8] == b"ftyp"):
+                    raise UploadValidationError("Invalid M4A audio content.")
+                return
+
+            if extension == ".webm":
+                if not header.startswith(b"\x1a\x45\xdf\xa3"):
+                    raise UploadValidationError("Invalid WebM audio content.")
+                return
+        finally:
+            if seekable:
+                try:
+                    uploaded_file.seek(position)
+                except Exception:
+                    pass
+
+    @classmethod
     def validate_upload(
+        cls,
         uploaded_file: UploadedFile | None,
         file_type: str | None,
     ) -> str:
@@ -99,20 +201,84 @@ class UploadService:
                 f"File extension {extension} is not allowed for {normalized_type}."
             )
 
+        max_bytes = cls._max_upload_size_bytes()
+        reported_size = getattr(uploaded_file, "size", None)
+        if reported_size is not None:
+            if reported_size <= 0:
+                raise UploadValidationError("Uploaded file is empty.")
+            if reported_size > max_bytes:
+                raise UploadValidationError(
+                    f"File exceeds maximum upload size of {cls._format_size_limit(max_bytes)}.",
+                    status=413,
+                )
+
+        cls._validate_content_signature(uploaded_file, extension)
         return normalized_type
 
-    @staticmethod
-    def save_file(uploaded_file: UploadedFile, user_id: int) -> tuple[Path, str]:
+    @classmethod
+    def validate_profile_image(cls, uploaded_file: UploadedFile | None) -> None:
+        """Validate profile photo uploads against image extensions, size, and magic bytes."""
+        if not uploaded_file:
+            raise UploadValidationError("No image file provided.")
+
+        extension = Path(uploaded_file.name).suffix.lower()
+        if extension not in ALLOWED_EXTENSIONS["image"]:
+            raise UploadValidationError(
+                f"Profile image extension {extension or '(none)'} is not allowed. "
+                "Supported formats: PNG, JPG, JPEG, WebP."
+            )
+
+        configured_max = getattr(settings, "MAX_PROFILE_IMAGE_SIZE_BYTES", None)
+        if configured_max is not None:
+            max_bytes = int(configured_max)
+        else:
+            max_mb = int(getattr(settings, "MAX_PROFILE_IMAGE_SIZE_MB", 5))
+            max_bytes = max_mb * 1024 * 1024
+
+        reported_size = getattr(uploaded_file, "size", None)
+        if reported_size is not None:
+            if reported_size <= 0:
+                raise UploadValidationError("Uploaded image file is empty.")
+            if reported_size > max_bytes:
+                raise UploadValidationError(
+                    f"Profile image exceeds maximum size of {cls._format_size_limit(max_bytes)}.",
+                    status=413,
+                )
+
+        cls._validate_content_signature(uploaded_file, extension)
+
+    @classmethod
+    def save_file(cls, uploaded_file: UploadedFile, user_id: int) -> tuple[Path, str]:
         extension = Path(uploaded_file.name).suffix.lower()
         safe_name = Path(uploaded_file.name).stem.replace(" ", "_")
         stored_name = f"{safe_name}_{uuid.uuid4().hex[:8]}{extension}"
-        destination = UploadService._upload_dir(user_id) / stored_name
+        destination = cls._upload_dir(user_id) / stored_name
+        max_bytes = cls._max_upload_size_bytes()
+        bytes_written = 0
 
         try:
             with destination.open("wb") as handle:
                 for chunk in uploaded_file.chunks():
+                    bytes_written += len(chunk)
+                    if bytes_written > max_bytes:
+                        raise UploadValidationError(
+                            f"File exceeds maximum upload size of {cls._format_size_limit(max_bytes)}.",
+                            status=413,
+                        )
                     handle.write(chunk)
+            if bytes_written == 0:
+                raise UploadValidationError("Uploaded file is empty.")
+        except UploadValidationError:
+            try:
+                destination.unlink(missing_ok=True)
+            except OSError:
+                logger.warning("Could not remove partial upload %s", destination)
+            raise
         except OSError:
+            try:
+                destination.unlink(missing_ok=True)
+            except OSError:
+                logger.warning("Could not remove partial upload %s", destination)
             logger.exception("Failed to save upload for user %s", user_id)
             raise UploadSaveError() from None
 
@@ -254,11 +420,10 @@ class UploadService:
             try:
                 request.session.modified = True
 
-                extracted = extract(file_path)
-                # Page-aware extraction for PDFs (per-physical-page text) so
-                # the pipeline can store page_start/page_end per chunk. Other
-                # file types return None -> no page attribution.
-                pages = extract_pages(file_path)
+                # Single-pass extraction: for PDFs this opens and parses the file
+                # once, returning both combined text and per-physical-page text
+                # for page_start/page_end metadata. Non-PDF types return pages=None.
+                extracted, pages = extract_with_pages(file_path)
 
                 # Image extraction returns a structured dict
                 # (image_description / ocr_text / combined_text) so the pipeline
@@ -338,6 +503,10 @@ class UploadService:
     def _safe_extraction_error(file_type: str | None, exc: Exception) -> str:
         normalized_type = (file_type or "").lower()
         if normalized_type == "pdf":
+            from apps.documents.extractors.pdf_extractor import PDFExtractionError
+
+            if isinstance(exc, PDFExtractionError):
+                return str(exc)
             return "Could not read PDF. The file may be corrupt or password-protected."
         if normalized_type == "image" and type(exc).__name__ == "ImageModelUnavailableError":
             return "Image captioning model unavailable. Configure the local BLIP model directory."
